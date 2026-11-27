@@ -23,7 +23,6 @@ import {
   type Network,
 } from '../networks/model';
 import { useNetworkStore, useNodeHostname } from '../networks/store';
-import { NetworkStatus } from '../networks/NetworkStatus';
 import { useNetworkEditor } from '../networks/use-network-editor';
 import { completed } from '../networks/network-store';
 import { hasPendingConfig } from '../networks/configuration';
@@ -48,10 +47,14 @@ function ConnectionCard({
   const refresh = useNetworkStore((state) => state.refreshRuntime);
   const autoConnecting = useNetworkStore((state) => state.autoConnecting);
   const hostname = useNodeHostname(network.id) ?? '';
+  const { coreState, connectionError } = network;
   const connected = isConnected(network);
   const busy = isBusy(network);
-  const running = network.coreState === 'running' || sessionConfig(network) !== null;
-  const restoring = network.recovery?.phase === 'starting';
+  const running = coreState === 'running' || sessionConfig(network) !== null;
+  const recovery = coreState === 'unknown' ? null : network.recovery;
+  const restoring = recovery?.phase === 'starting';
+  const waitingForRecovery = recovery?.phase === 'waiting';
+  const failed = coreState === 'failed' && !waitingForRecovery && !restoring;
   const name = (sessionConfig(network) ?? network.savedConfig).name;
   const title =
     network.coreState === 'failed'
@@ -67,6 +70,17 @@ function ConnectionCard({
               : connected
                 ? 'connected'
                 : 'waiting';
+  const errorCode = connectionError?.code;
+  const errorDetail = errorCode
+    ? t(
+        coreState === 'unknown' && errorCode === 'request_timeout'
+          ? 'dashboard.unavailableTimeout'
+          : `connection.errors.${errorCode}`,
+        { defaultValue: t('connection.errors.operation_failed') },
+      )
+    : null;
+  const statusError = !recovery && (failed || coreState === 'unknown') ? errorDetail : null;
+  const additionalError = !statusError && !waitingForRecovery && !restoring ? errorDetail : null;
   const detail =
     network.coreState === 'failed'
       ? t('connection.failedHint')
@@ -84,6 +98,25 @@ function ConnectionCard({
                     direct: network.directPeerCount,
                   })
                 : t('dashboard.waitingHint');
+  const statusDetail = recovery
+    ? t(
+        waitingForRecovery && errorCode === 'core_exited'
+          ? 'desktop.recovery.waitingAfterExit'
+          : `desktop.recovery.${recovery.phase}`,
+        { count: recovery.maxAttempts, seconds: recovery.retryInSeconds },
+      )
+    : (statusError ?? detail);
+  const stateIcon = busy
+    ? 'progress_activity'
+    : waitingForRecovery
+      ? 'schedule'
+      : failed
+        ? 'error'
+        : coreState === 'unknown'
+          ? 'info'
+          : connected
+            ? 'check'
+            : 'power_settings_new';
 
   return (
     <Card className={`connection-card ${connected ? 'connection-card--connected' : ''}`}>
@@ -95,37 +128,28 @@ function ConnectionCard({
           <h2 title={network.alias}>{network.alias}</h2>
           <span title={name}>{name}</span>
         </div>
-        <div className="network-heading-status">
-          <NetworkStatus network={network} />
-          {hasPendingConfig(network) && !busy && (
-            <Chip tone="primary">{t('networkConfig.pending')}</Chip>
-          )}
-        </div>
+        {hasPendingConfig(network) && !busy && (
+          <Chip tone="primary">{t('networkConfig.pending')}</Chip>
+        )}
       </div>
       <div className="connection-state">
         <div
-          className={`connection-state-icon ${connected ? 'connection-state-icon--connected' : ''} ${busy ? 'is-spinning' : ''}`}
+          className={`connection-state-icon ${failed ? 'connection-state-icon--error' : ''} ${connected ? 'connection-state-icon--connected' : ''} ${busy ? 'is-spinning' : ''}`}
         >
-          <Icon name={busy ? 'progress_activity' : connected ? 'check' : 'power_settings_new'} />
+          <Icon name={stateIcon} />
         </div>
         <div className="connection-state-text" aria-live="polite">
           <h3>
             {t(
               restoring
                 ? 'desktop.recoveryStarting'
-                : network.recovery?.phase === 'waiting'
+                : waitingForRecovery
                   ? 'desktop.recovering'
                   : `dashboard.${title}`,
             )}
           </h3>
-          <p>
-            {network.recovery
-              ? t(`desktop.recovery.${network.recovery.phase}`, {
-                  count: network.recovery.maxAttempts,
-                  seconds: network.recovery.retryInSeconds,
-                })
-              : detail}
-          </p>
+          <p>{statusDetail}</p>
+          {additionalError && <p className="connection-state-error">{additionalError}</p>}
         </div>
         <Button
           variant={running ? 'outlined' : 'filled'}
@@ -154,13 +178,6 @@ function ConnectionCard({
           )}
         </Button>
       </div>
-      {network.connectionError && (
-        <p role="alert" className="connection-error">
-          {t(`connection.errors.${network.connectionError.code}`, {
-            defaultValue: t('connection.errors.operation_failed'),
-          })}
-        </p>
-      )}
       <div className="connection-facts">
         <div className="connection-fact">
           <span className="fact-label">{t('dashboard.virtualIp')}</span>

@@ -56,7 +56,6 @@
 .connection-card {
   display: flex;
   flex-direction: column;
-  gap: 24px;
   background: var(--md-sys-color-surface-container);
 }
 .connection-card--connected {
@@ -68,22 +67,15 @@
   gap: 12px;
   min-height: 48px;
 }
-.network-heading-status {
+.network-heading > .chip {
   margin-left: auto;
   flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-.network-heading-status:has(.chip + .chip) .chip {
-  min-height: 22px;
-  padding-block: 2px;
 }
 .connection-state {
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-block-start: 16px;
   min-height: 64px;
 }
 .connection-state-icon {
@@ -100,6 +92,10 @@
   background: var(--color-success-container);
   color: var(--color-on-success-container);
 }
+.connection-state-icon--error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
 .connection-state-text {
   display: flex;
   flex-direction: column;
@@ -112,9 +108,12 @@
   line-height: 24px;
 }
 .connection-state-text p {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--md-sys-color-on-surface-variant);
+}
+.connection-state-text .connection-state-error {
+  color: var(--md-sys-color-error);
 }
 .connection-state > .button {
   min-width: 104px;
@@ -131,6 +130,7 @@
   display: grid;
   grid-template-columns: 1.4fr 1fr 0.8fr;
   border-top: 1px solid var(--md-sys-color-outline-variant);
+  margin-block-start: 16px;
   padding-top: 16px;
   gap: 16px;
 }

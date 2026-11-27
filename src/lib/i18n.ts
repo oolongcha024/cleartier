@@ -79,6 +79,7 @@ export const zhCN = {
     failed: '连接失败',
     unavailable: '状态未知',
     unavailableHint: '暂时无法读取核心状态，可刷新后重试。',
+    unavailableTimeout: '核心响应超时，暂时无法确认连接状态。',
     selectNetwork: '选择网络',
     networksOnline: '{{count}} 个网络在线',
     allOffline: '所有网络已断开',
@@ -454,6 +455,7 @@ export const zhCN = {
     recovery: {
       starting: '正在恢复连接，可以断开以取消。',
       waiting: '{{seconds}} 秒后尝试恢复，使用断线前的参数',
+      waitingAfterExit: '核心进程意外退出，{{seconds}} 秒后尝试恢复。',
       exhausted: '已达到 {{count}} 次恢复上限，请检查后手动重新连接。',
       authorization: '恢复需要重新授权，请手动重新连接。',
       stopped: '当前错误需要处理，请检查后手动重新连接。',
