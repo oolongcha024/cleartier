@@ -1,9 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMockPlatform } from '../dev/mock-platform.ts';
-import { scenarios } from '../dev/scenarios/index.ts';
+import { scenarios, scenariosForPage } from '../dev/scenarios/index.ts';
 import { createUpdateStore } from '../src/features/updates/update-store.ts';
 import { createNetworkStore } from '../src/features/networks/network-store.ts';
+
+test('development scene choices follow the current page', () => {
+  const expectedGroups = {
+    '/': ['综合', '网络'],
+    '/networks': ['综合', '网络'],
+    '/settings': ['综合', '诊断', '桌面'],
+    '/settings/about': ['综合', '软件更新'],
+    '/settings/about/': ['综合', '软件更新'],
+  };
+  for (const [pathname, groups] of Object.entries(expectedGroups)) {
+    const choices = scenariosForPage(pathname);
+    assert.ok(
+      choices.some((scene) => scene.id === 'default'),
+      pathname,
+    );
+    assert.deepEqual([...new Set(choices.map((scene) => scene.group))], groups, pathname);
+  }
+
+  const dashboardIds = scenariosForPage('/').map((scene) => scene.id);
+  const networkIds = scenariosForPage('/networks').map((scene) => scene.id);
+  assert.ok(dashboardIds.includes('networks.no-peers'));
+  assert.ok(networkIds.includes('networks.empty'));
+  assert.deepEqual(
+    networkIds,
+    dashboardIds.filter((id) => id !== 'networks.no-peers'),
+  );
+});
 
 for (const scene of scenarios) {
   test(`development scene ${scene.id} supplies valid contracts`, async () => {
@@ -75,6 +102,35 @@ test('cancelling a held simulated download cannot reopen installation confirmati
   environment.dispose();
 });
 
+test('simulated progress reaches the update store only during a download', async () => {
+  const environment = await createMockPlatform('updates.indeterminate');
+  const store = createUpdateStore(environment.platform.updates);
+  const stop = store.getState().start();
+  const { setDownloadProgress } = environment.controls.updates;
+  try {
+    await new Promise(setImmediate);
+    const initial = store.getState().snapshot;
+    assert.equal(initial.total, null);
+    setDownloadProgress(NaN);
+    assert.equal(store.getState().snapshot, initial);
+
+    setDownloadProgress(60);
+    assert.equal(store.getState().snapshot.downloaded, 60);
+    assert.equal(store.getState().snapshot.total, 100);
+    assert.ok(store.getState().snapshot.revision > initial.revision);
+
+    setDownloadProgress(120);
+    assert.equal(store.getState().snapshot.downloaded, 100);
+    await store.getState().run({ action: 'cancel' });
+    const cancelled = store.getState().snapshot;
+    setDownloadProgress(20);
+    assert.equal(store.getState().snapshot, cancelled);
+  } finally {
+    stop();
+    environment.dispose();
+  }
+});
+
 test('disposing the simulator cancels pending work and removes all update listeners', async () => {
   const environment = await createMockPlatform('updates.available');
   let received = 0;
@@ -84,6 +140,7 @@ test('disposing the simulator cancels pending work and removes all update listen
   assert.equal(received, 1);
   environment.dispose();
   await assert.rejects(download, (error) => error === 'cancelled');
-  environment.controls.updates.emit();
+  environment.controls.updates.setDownloadProgress(60);
   assert.equal(received, 1);
+  assert.equal((await environment.platform.updates.read()).downloaded, 40);
 });

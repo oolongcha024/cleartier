@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { HashRouter } from 'react-router';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { SnackbarProvider } from '../components/ui';
@@ -7,6 +8,10 @@ import { AppRoutes } from './routes';
 import { NetworkLifecycle } from '../features/networks/NetworkLifecycle';
 import { DesktopLifecycle } from '../features/desktop/DesktopLifecycle';
 import { UpdateLifecycle } from '../features/updates/UpdateLifecycle';
+
+const DevelopmentWorkbench = import.meta.env.DEV
+  ? lazy(() => import('../../dev/workbench.tsx'))
+  : null;
 
 export default function App() {
   return (
@@ -20,6 +25,11 @@ export default function App() {
               <AppRoutes />
             </AppShell>
             <DesktopLifecycle />
+            {DevelopmentWorkbench && (
+              <Suspense fallback={null}>
+                <DevelopmentWorkbench />
+              </Suspense>
+            )}
           </HashRouter>
         </SnackbarProvider>
       </Tooltip.Provider>

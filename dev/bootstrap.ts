@@ -4,11 +4,10 @@ import { createMockPlatform } from './mock-platform.ts';
 import { scenarios } from './scenarios/index.ts';
 
 type MockEnvironment = Awaited<ReturnType<typeof createMockPlatform>>;
-export interface DevelopmentSession {
+interface DevelopmentSession {
   source: 'native' | 'mock';
   nativeAvailable: boolean;
   scene: string;
-  platform: Platform;
   mock: MockEnvironment['controls'] | null;
 }
 declare global {
@@ -23,12 +22,9 @@ export async function initializeDevelopment(native: Platform): Promise<Platform>
   const nativeAvailable = isTauri();
   const source = query.get('dataSource') === 'mock' || !nativeAvailable ? 'mock' : 'native';
   const requested = query.get('scene') ?? 'default';
-  const scene =
-    requested === 'testing' || scenarios.some((item) => item.id === requested)
-      ? requested
-      : 'default';
-  if (source === 'mock' && !location.hash)
-    location.hash = `#${scenarios.find((item) => item.id === scene)?.route ?? '/'}`;
+  const preset = scenarios.find((item) => item.id === requested);
+  const scene = requested === 'testing' ? requested : (preset?.id ?? 'default');
+  if (source === 'mock' && !location.hash) location.hash = `#${preset?.entryPage ?? '/'}`;
   const mock = source === 'mock' ? await createMockPlatform(scene) : null;
   const selected = mock?.platform ?? native;
   dispose = mock?.dispose ?? (() => {});
@@ -36,7 +32,6 @@ export async function initializeDevelopment(native: Platform): Promise<Platform>
     source,
     scene,
     nativeAvailable,
-    platform: selected,
     mock: mock?.controls ?? null,
   };
   window.addEventListener('pagehide', (event) => {

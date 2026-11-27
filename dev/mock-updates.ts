@@ -22,8 +22,12 @@ export function createMockUpdates(preset = 'idle') {
     for (const receive of listeners) receive(structuredClone(status));
   };
   const control = {
-    status,
-    emit,
+    setDownloadProgress: (percent: number) => {
+      if (disposed || status.phase !== 'downloading' || !Number.isFinite(percent)) return;
+      status.total = 100;
+      status.downloaded = Math.max(0, Math.min(percent, 100));
+      emit();
+    },
     opens: [] as string[],
     installs: 0,
     downloads: 0,

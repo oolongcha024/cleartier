@@ -95,11 +95,11 @@ pnpm build:windows [exe|nsis|all]
 
 默认模式为 `all`。构建脚本会自动清理旧产物、校验资源哈希并执行格式检查与前后端单元测试，随后将产物输出至 `artifacts/windows-x64/`：
 
-| 模式   | 产物                                                                                        | 是否需要签名密钥 |
-| ------ | ------------------------------------------------------------------------------------------- | ---------------- |
-| `exe`  | 免安装目录 `exe/` 与压缩包 `cleartier-windows-x64.zip`                                      | 否               |
-| `nsis` | 安装包 `nsis/ClearTier_<version>_x64-setup.exe`、`.sig` 签名文件与更新清单 `latest.json`    | 是               |
-| `all`  | 同时生成 `exe` 与 `nsis` 的全部产物                                                         | 是               |
+| 模式   | 产物                                                                                     | 是否需要签名密钥 |
+| ------ | ---------------------------------------------------------------------------------------- | ---------------- |
+| `exe`  | 免安装目录 `exe/` 与压缩包 `cleartier-windows-x64.zip`                                   | 否               |
+| `nsis` | 安装包 `nsis/ClearTier_<version>_x64-setup.exe`、`.sig` 签名文件与更新清单 `latest.json` | 是               |
+| `all`  | 同时生成 `exe` 与 `nsis` 的全部产物                                                      | 是               |
 
 所有模式都会同时生成构建清单 `artifacts/windows-x64/build-info.json`。
 
