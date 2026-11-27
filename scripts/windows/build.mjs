@@ -194,7 +194,7 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
   mkdirSync(checks, { recursive: true });
   checkedDirectory(checks);
   for (const name of readdirSync(checks)) {
-    if (name !== 'environment.txt') removeGeneratedPath(join(checks, name));
+    removeGeneratedPath(join(checks, name));
   }
   // No stale successful package may be uploaded if a rebuild or check fails.
   for (const name of ['build-info.json', zipName, 'latest.json'])

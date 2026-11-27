@@ -267,7 +267,7 @@ export function main(
       if (options[key]) throw new Error(usage);
       options[key] = args[index + 1];
     }
-    // CI supplies exact SHAs through environment variables, never shell code.
+    // Explicit check arguments override environment values.
     options.baseRef ??= process.env.VERSION_BASE_REF || undefined;
     if (/^0+$/.test(options.baseRef ?? '')) options.baseRef = undefined;
     options.releaseTag ??= process.env.GITHUB_REF?.startsWith('refs/tags/')

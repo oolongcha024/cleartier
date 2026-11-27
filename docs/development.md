@@ -1,55 +1,63 @@
 # 开发指南
 
+本文档面向参与 ClearTier 开发与发布的维护者，涵盖环境准备、本地调试、自动化检查、Windows 打包、版本管理与发布流程。模块设计与架构约定见[架构说明](architecture.md)。
+
+## 环境准备
+
+ClearTier 当前优先在 **Windows x64** 上开发和打包，本机需要准备以下工具：
+
+- **Node.js 24+** 与 **pnpm**（仓库通过 `packageManager` 固定版本，见 [package.json](../package.json)）
+- **PowerShell 7**（确保终端可直接执行 `pwsh`）
+- **Rust 1.95+（MSVC 工具链）**，包含 `x86_64-pc-windows-msvc` 目标与 `rustfmt`
+- **Tauri Windows 依赖**：MSVC C++ 生成工具、Windows SDK 与 WebView2（详见 [Tauri 前置要求](https://v2.tauri.app/start/prerequisites/)）
+- **LLVM**（提供 `libclang.dll`）：可通过 `scoop install llvm` 安装，安装后重新打开终端；若未加入 `PATH`，将环境变量 `LIBCLANG_PATH` 指向 LLVM 的 `bin` 目录
+
+> 如果仅调试前端界面且不启动桌面壳，只需要 Node.js 与 pnpm。
+
 ## 启动桌面开发版
 
-在 Windows x64 上准备 Node.js、pnpm、PowerShell 7、Rust MSVC 工具链和 Tauri 系统依赖。确认终端能运行 `pwsh`。安装包含 `libclang.dll` 的 LLVM，例如用 `scoop install llvm`，然后打开新的终端。 [Node.js 与 pnpm 版本](../package.json) · [Windows 构建环境](../.github/workflows/windows-build.yml) · [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)
-
-在仓库根目录安装前端依赖并准备本机开发所需的资源。
+首次在当前工作目录开发时，在仓库根目录安装依赖、准备 Windows 原生资源并启动开发版：
 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm prepare:windows
+pnpm dev
 ```
 
-`pnpm prepare:windows` 检查 `libclang.dll`，在 `.cache/windows-build-tools/` 缓存校验过的 `protoc`，并按 Cargo 锁文件准备 EasyTier 的 Windows 资源。脚本把 `PROTOC` 和 `PROTOC_INCLUDE` 写入当前工作目录的 `.cargo/config.toml`，新终端也能直接构建。已有自定义 Cargo 配置时，按脚本提示补齐这两项。清理缓存或原生资源、更新锁定的 EasyTier 或 WinDivert 版本后，重新运行一次。
+### `prepare:windows` 做了什么
 
-日常运行 `pnpm dev`。命令加载开发配置，启动本机前端服务并打开 **ClearTier Dev** 窗口。开发版和正式版各有独立的单实例锁、配置目录和 Windows 开机启动项。直接调用 Tauri CLI 使用基础配置。 [开发版配置](../src-tauri/tauri.dev.conf.json)
+`pnpm prepare:windows` 会依次完成以下准备：
 
-只看前端时，运行 `pnpm web:dev`，在本机浏览器打开终端显示的地址。这条命令只需要 Node.js 和 pnpm。两条开发命令均使用本机 `5173` 端口。切换入口前，先在终端停止当前开发命令。浏览器回归可以复用正在运行的前端服务。
+1. 检查本机是否存在 `libclang.dll`。
+2. 下载并校验固定版本的 `protoc`，缓存至 `.cache/windows-build-tools/`。
+3. 按 `Cargo.lock` 提取 EasyTier 对应的 Windows 运行文件（`wintun.dll`、`Packet.dll`、`WinDivert64.sys`、`Packet.lib`）与许可证至 `src-tauri/resources/windows/`。
+4. 将 `PROTOC` 和 `PROTOC_INCLUDE` 写入当前工作目录的 `.cargo/config.toml`（若已存在自定义配置，按脚本提示补齐这两项；若存在旧版 `.cargo/config`，需先重命名为 `.cargo/config.toml`）。
 
-| 命令                  | 用途                                        |
-| --------------------- | ------------------------------------------- |
-| `pnpm preview`        | 在本机 `4174` 端口检查构建后的前端资源      |
-| `pnpm tauri build`    | 按基础配置构建桌面应用                      |
-| `pnpm theme:generate` | 修改 `src/theme/palettes.ts` 后生成主题令牌 |
-| `pnpm icons:generate` | 修改标志或品牌配色后生成网页和桌面图标      |
+清理 `.cache/`、`src-tauri/resources/windows/` 或升级锁定的 `easytier`／`windivert-sys` 依赖后，需要重新执行一次 `pnpm prepare:windows`。
 
-主题与图标生成结果随代码提交。
+### 桌面端与纯前端调试
 
-## 开发场景与模拟数据
+- **桌面开发版（`pnpm dev`）**：加载 [tauri.dev.conf.json](../src-tauri/tauri.dev.conf.json)，启动名为 **ClearTier Dev** 的窗口。开发版使用独立的单实例标识（`app.cleartier.desktop.dev`）、配置目录与开机启动项，可与已安装的正式版并行运行。
+  - 默认连接真实 Rust 后端，可直接调试完整桌面与组网能力。
+  - 调试界面样式或异常状态时，展开窗口右下角的**开发 · 真实数据**面板，将数据来源切换为**模拟数据**并选择预设场景（支持调节外观与模拟更新下载进度）。切换数据来源、场景或外观会刷新页面，请先保存未提交草稿。
+- **浏览器预览（`pnpm web:dev`）**：仅启动前端开发服务，默认使用内存模拟数据，无需编译 Rust。
 
-**ClearTier Dev** 默认接真实后端。改样式时，在窗口右下角打开**开发 · 模拟数据**面板，切到模拟数据并选择场景。可用场景包括网络连接失败、更新下载中和诊断异常。拖动进度滑块可检查下载进度样式。调整窗口大小和主题可检查布局。浏览器预览默认用模拟数据，也能选择相同场景。
+`pnpm dev` 与 `pnpm web:dev` 共用 `127.0.0.1:5173`（已启用严格端口检查），切换入口前请先停止当前命令。
 
-切换数据来源、场景或调试外观会重新加载页面，丢弃当前草稿并重置模拟状态。模拟数据保存在内存。页面发起的启动项、剪贴板、文件、网络和安装操作由模拟实现处理。Tauri 窗口的 Rust 进程继续运行，使用开发版目录。主题偏好保存在前端本地存储中。
+### 常用辅助命令
 
-平台合同位于 [contracts.ts](../src/platform/contracts.ts)，真实实现位于 [native.ts](../src/platform/native.ts)。开发实现集中在 [dev/](../dev/)：场景目录为 [scenarios/index.ts](../dev/scenarios/index.ts)，网络种子数据为 [scenarios/networks.ts](../dev/scenarios/networks.ts)，网络、更新和其余平台行为分别由 `mock-networks.ts`、`mock-updates.ts`、`mock-platform.ts` 提供。新增场景时同时注册目录并设置对应模拟状态。浏览器测试直接复用这些实现，`scene=testing` 提供稳定的测试初始数据。
+| 命令                  | 用途                                                |
+| --------------------- | --------------------------------------------------- |
+| `pnpm preview`        | 在 `127.0.0.1:4174` 预览构建后的前端产物            |
+| `pnpm theme:generate` | 修改 `src/theme/palettes.ts` 后重新生成主题令牌     |
+| `pnpm icons:generate` | 修改应用图标或品牌配色后重新生成网页与桌面图标      |
+| `pnpm tauri build`    | 使用基础配置直接调用 Tauri CLI 构建当前平台桌面应用 |
 
-`src/main.tsx` 仅在 `import.meta.env.DEV` 下加载开发入口。正式构建使用真实 Tauri 实现。构建插件会拒绝包含 `dev/` 或 `tests/` 模块的产物。`pnpm test` 验证构建隔离和模拟实例间的状态隔离。
-
-### 验证开发版与正式版并行
-
-1. 保持已安装的正式版运行。在仓库中运行 `pnpm dev`，确认 **ClearTier Dev** 另开窗口，托盘菜单也显示正确名称。
-2. 在开发版使用真实数据，保存一条测试配置。重新打开开发版确认配置保留，再检查正式版仍显示原有配置。
-3. 在开发版切到模拟数据，选择网络连接失败或更新下载中。修改样式，确认桌面窗口热更新。
-4. 从开发版托盘退出，确认正式版的窗口和托盘仍可用。
+主题与图标脚本生成的产物需要随代码一并提交。
 
 ## 自动化检查
 
-使用 `pnpm format` 统一格式，`pnpm format:check` 只检查。Prettier 管理 TS／TSX、JS／MJS、CSS、JSON、YAML、Markdown 和 HTML，Rust 使用 rustfmt；TOML、PowerShell 和 NSIS 暂时保留原有格式。采用 LF 换行，前端缩进 2 空格、JS 单引号和分号、目标行宽 100；Markdown 保留段落换行。
-
-VS Code 按仓库推荐安装 Prettier 和 rust-analyzer 后，按语言保存时格式化。生成的主题／图标、锁文件、第三方资源及签名测试材料不参与 Prettier 格式化；修改生成逻辑后重新生成，不手工整理输出。普通 CI 和 Windows 构建在测试、编译前检查格式。
-
-在仓库根目录执行：
+提交改动前，在仓库根目录运行日常检查：
 
 ```sh
 pnpm format:check
@@ -57,96 +65,110 @@ pnpm version:check
 pnpm test
 pnpm typecheck
 pnpm exec vite build
-cargo check --locked --manifest-path src-tauri/Cargo.toml --workspace
-cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-config -p cleartier-core -p cleartier-updates
 ```
 
-浏览器回归先安装 CI 对应的 runner，再执行：
+如需自动格式化前端文件与 Rust 代码，运行 `pnpm format`。
+
+### Rust 工作区检查
+
+完整 CI 检查定义在 [check.yml](../.github/workflows/check.yml)。在 Windows 本地运行前，请先确保已执行 `pnpm prepare:windows`：
 
 ```sh
-npm install --global agent-browser@0.38.0
-agent-browser install
-pnpm test:browser
+cargo check --locked --manifest-path src-tauri/Cargo.toml --workspace
+cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-config -p cleartier-updates
 ```
 
-可追加场景名，例如 `pnpm test:browser network-editor-session desktop-lifecycle`。用 `pnpm test:browser route-transitions` 单独检查路由切换时的加载提示和脚本请求。脚本启动或复用本机前端服务，并用独立浏览器会话运行模拟场景。失败截图位于 `.cache/browser/`。设置 `BROWSER_WIDTH`、`BROWSER_HEIGHT`、`BROWSER_COLOR_SCHEME` 和 `BROWSER_REDUCED_MOTION` 可检查最小窗口、深色及减少动态效果。 [测试与验收](testing.md)
+`cleartier-core` 的原生单元测试在 Windows 上依赖运行时 DLL，运行前需将 `src-tauri/resources/windows` 临时加入当前会话的 `PATH`：
+
+```powershell
+$env:PATH = "$PWD\src-tauri\resources\windows;$env:PATH"
+cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-core --lib
+```
 
 ## Windows 构建
 
-在 Windows x64 本机打包或运行原生 Rust 测试前，先按[桌面开发版启动步骤](#启动桌面开发版)准备工具和资源。
+完成环境准备与 `pnpm prepare:windows` 后，可通过 `pnpm build:windows` 在本机执行完整的校验与打包：
 
-本机和 Windows CI 都先运行 `pnpm prepare:windows`，再执行构建。准备脚本复用已有的 `protoc` 缓存，并按当前锁文件刷新 EasyTier 资源。 [Windows 工作流](../.github/workflows/windows-build.yml) · [Windows 准备脚本](../scripts/windows/prepare.ps1)
-
-```sh
-pnpm build:windows all
+```powershell
+pnpm build:windows [exe|nsis|all]
 ```
 
-参数可选 `exe`、`nsis` 和 `all`。`exe` 导出完整免安装目录和 ZIP，`nsis` 导出签名安装包和更新清单，`all` 从同一次 Tauri 构建导出两种包。需要分享候选版本的验收包时，可以手动触发 GitHub Actions 构建。
+默认模式为 `all`。构建脚本会自动清理旧产物、校验资源哈希并执行格式检查与前后端单元测试，随后将产物输出至 `artifacts/windows-x64/`：
+
+| 模式   | 产物                                                                                        | 是否需要签名密钥 |
+| ------ | ------------------------------------------------------------------------------------------- | ---------------- |
+| `exe`  | 免安装目录 `exe/` 与压缩包 `cleartier-windows-x64.zip`                                      | 否               |
+| `nsis` | 安装包 `nsis/ClearTier_<version>_x64-setup.exe`、`.sig` 签名文件与更新清单 `latest.json`    | 是               |
+| `all`  | 同时生成 `exe` 与 `nsis` 的全部产物                                                         | 是               |
+
+所有模式都会同时生成构建清单 `artifacts/windows-x64/build-info.json`。
+
+### 更新签名密钥
+
+构建 `nsis` 或 `all` 时，必须配置环境变量 `TAURI_SIGNING_PRIVATE_KEY`（私钥内容或文件路径）；若私钥设有密码，再配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。GitHub Actions 从同名仓库 Secrets 中读取。
+
+- 客户端内置的更新公钥位于 [tauri.conf.json](../src-tauri/tauri.conf.json)，并启用了版本绑定签名校验（`requireSignedVersion`）。
+- 私钥严禁提交到仓库或随包分发，请离线妥善备份；后续版本必须沿用同一密钥，否则现有安装版将无法验证并接收更新。
+
+### 通过 GitHub Actions 构建测试包
+
+如需在不发布正式 Release 的情况下分发测试包，可手动触发 [Build Windows 工作流](../.github/workflows/windows-build.yml)：
 
 ```sh
 gh workflow run windows-build.yml --ref main -f bundle=all
-gh run list --workflow windows-build.yml
 ```
 
-手动触发只生成 Actions Artifacts，支持选择产物类型。`cleartier-windows-x64-*` 包含用户测试包和更新清单，`windows-diagnostics-*` 单独保存构建清单、环境信息和失败日志。构建后独立下载两个 Artifact，核对合并目录、来源提交、文件大小与 SHA-256；手动构建也执行此检查。推送 `v*` 标签时固定构建 `all`，检查通过后自动上传至 Release 草稿，再发布。正常产物须通过测试、原生编译和资源校验。Artifacts 保留期限以工作流为准。
-
-| 内容                         | 本机构建位置                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------- |
-| 免安装目录／ZIP              | `artifacts/windows-x64/exe/`、`artifacts/windows-x64/cleartier-windows-x64.zip` |
-| NSIS 安装包                  | `artifacts/windows-x64/nsis/`                                                   |
-| 签名更新清单                 | `artifacts/windows-x64/latest.json`                                             |
-| 版本、目标、模式、来源和产物 | `artifacts/windows-x64/build-info.json`                                         |
-| 环境信息与失败日志           | `artifacts/windows-x64/checks/`                                                 |
-
-构建入口为 [scripts/windows/build.mjs](../scripts/windows/build.mjs)。ZIP 与 NSIS 共用运行资源白名单，携带程序、DLL／驱动和许可文本。`build-info.json` 保留在本机构建目录及独立诊断 Artifact，发布任务读取它来验证版本、提交和产物哈希。Release 附件只有 ZIP、NSIS 和 `latest.json`，更新清单包含安装包签名。构建失败时查看环境信息和失败日志。
+完成后在工作流运行页面的 **Artifacts** 中下载 `cleartier-windows-x64-*`。手动触发的工作流不会创建或发布 Release。
 
 ## 版本管理
 
-应用版本以 `package.json.version` 为准，由 [版本脚本](../scripts/release/version.mjs)同步 Rust 应用包及其锁文件；内部 crate 和 EasyTier 核心版本独立。开发与构建只校验，不自动升版。
+应用版本遵循 `X.Y.Z` 或 `X.Y.Z-(alpha|beta|rc).N`（`N >= 1`，不使用 `+build`）。版本号以 `package.json` 为单一来源，版本脚本会原子同步 `src-tauri/Cargo.toml` 与 `src-tauri/Cargo.lock`（`tauri.conf.json` 通过相对路径直接引用 `package.json`）。
 
-| 命令                                       | 作用                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| `pnpm version:start minor alpha --dry-run` | 预览下一基础版本的 `alpha.1`                                             |
-| `pnpm version:start patch`                 | 基础补丁号加一，默认从 `alpha.1` 开始；也支持 `minor / major` 及指定阶段 |
-| `pnpm version:next`                        | 当前预发布序号加一，如 `rc.1 → rc.2`                                     |
-| `pnpm version:promote beta`                | 推进到更晚阶段，也可指定 `rc / stable`；新阶段从 `.1` 开始               |
-| `pnpm version:set 0.2.0-beta.1`            | 显式设置严格更高的版本                                                   |
-| `pnpm version:check`                       | 检查格式、Rust 同步及 Tauri 版本引用                                     |
+升版前先同步远端标签，确保新版本严格高于同一 `MAJOR.MINOR` 版本线的已发布标签：
 
-版本格式为 `X.Y.Z` 或 `X.Y.Z-(alpha|beta|rc).N`，`N ≥ 1`。阶段依次用于早期验证、功能测试、发布候选和正式交付；允许跳过阶段，禁止回退或重复。所有修改命令支持 `--dry-run`，不自动提交或创建标签。`start` 总会增加基础版本，同一目标应使用 `next / promote`。
+```sh
+git fetch --tags
+```
 
-`0.x` 的兼容修复升 patch，新功能或不兼容变化升 minor；`1.0.0` 后不兼容契约变化升 major。内部重构规模不决定版本号。构建元信息写入产物清单，应用版本不使用 `+build`。
+| 命令                        | 用途                                                            |
+| --------------------------- | --------------------------------------------------------------- |
+| `pnpm version:start patch`  | 递增补丁号并从 `alpha.1` 开始；可选 `minor`／`major` 及目标阶段 |
+| `pnpm version:next`         | 递增当前预发布序号（如 `alpha.1` → `alpha.2`）                  |
+| `pnpm version:promote beta` | 推进预发布阶段，支持 `beta`、`rc` 或 `stable`                   |
+| `pnpm version:set 0.2.0`    | 显式设为严格更高的新版本                                        |
+| `pnpm version:check`        | 校验版本格式、Cargo 同步状态与标签一致性                        |
 
-升版前 `git fetch --tags`。候选版本必须高于本地同一 `MAJOR.MINOR` 版本线的已发布标签，其他维护线可独立推进。CI 比较基线时允许版本不变，变化必须向前；仅首次接入版本校验且没有阻挡标签时，允许把同一基础版本的占位号初始化为预发布。
-
-升版与构建不要同时进行。脚本中断后，先确认没有更新进程，检查并恢复三个版本文件的一致状态、清理遗留临时文件和 `.version.lock`，再运行版本检查。
+- 所有写操作命令均支持 `--dry-run` 预览结果，且不会自动创建提交或标签。
+- 请勿在升版的同时运行构建。若脚本异常中断并残留 `.version.lock`，先确认没有并发进程，核对三个版本文件一致并删除锁文件后再执行 `pnpm version:check`。
 
 ## 发布
 
-先手动构建并完成[实机验收](testing.md)，提交并推送包含工作流、实现及版本的代码，确认工作区干净。为该提交创建 `v` 加完整版本的标签，例如：
+### 1. 推送版本标签
+
+确认自动化检查与实机验证均已通过，代码和版本号已提交并推送，且工作区保持干净。以 `0.2.0` 为例，在目标提交上创建附注标签、本地校验后再推送：
 
 ```sh
-git tag -a v0.1.0-rc.1 -m "ClearTier 0.1.0-rc.1"
-pnpm version:check --release v0.1.0-rc.1
-git push origin v0.1.0-rc.1
+git tag -a v0.2.0 -m "ClearTier 0.2.0"
+pnpm version:check --release v0.2.0
+git push origin v0.2.0
 ```
 
-标签必须与应用版本一致并指向 HEAD。推送后按顺序执行：Windows 构建及检查 → 创建或复用草稿 → 上传 ZIP／NSIS／latest.json 并核对远端 SHA-256 → 发布 → 部署静态更新索引。此顺序兼容 [GitHub 不可变发布](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)，无需预先在网页点击发布。
+标签必须为 `v<version>` 且指向当前 `HEAD`。
 
-alpha／beta／rc 自动标为预发布；正式版按 GitHub 的版本规则决定 Latest。新草稿自动生成发布说明，已有草稿保留标题与正文，可提前编辑说明再推送标签。编译任务只读仓库，独立发布任务才持有写权限，使用内置 `GITHUB_TOKEN`，无需另配 PAT。
+### 2. 自动构建、发布与更新索引
 
-构建失败不创建 Release，上传或校验失败保留草稿；在 Actions 重跑失败任务可继续上传。已发布的相同附件可安全重跑，不会覆盖不同内容；重新构建产生不同文件时应推进新版本。标签被移动或附件不匹配会中止发布。
+推送 `v*` 标签后，[Build Windows 工作流](../.github/workflows/windows-build.yml)会按顺序执行三个阶段：
 
-普通分支测试包允许沿用当前版本，手动构建标签也不会发布。已发布标签不移动或复用，仓库维护者需配置标签保护。更新器按 SemVer 比较完整版本，不依赖 Windows 数字文件版本比较预发布顺序。
+1. **构建与校验**：在 Windows x64 上执行 `pnpm build:windows all`。
+2. **上传并发布 Release**：创建或复用同名草稿 Release，上传 `cleartier-windows-x64.zip`、`ClearTier_<version>_x64-setup.exe` 与 `latest.json`，核对远端 SHA-256 后正式发布（预发布版本自动标记为 Pre-release；若提前创建了草稿，将保留其标题与说明）。
+3. **部署静态更新索引**：自动调用 [Publish update index 工作流](../.github/workflows/update-index.yml)，从已发布且附件完整的 Release 重建 `updates/updates.json`（包含 `stable` 与 `preview` 渠道）并部署到 GitHub Pages。
 
-## 更新签名
+### 3. 单独重建更新索引
 
-NSIS 构建必须设置 `TAURI_SIGNING_PRIVATE_KEY`，加密密钥另需 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；GitHub Actions 从同名仓库 Secrets 读取。仅构建免安装 ZIP（`exe`）不需要签名密钥。客户端公钥唯一来源为 `src-tauri/tauri.conf.json`，启用版本绑定签名；构建时验证安装包、签名版本和公钥匹配后才生成 `latest.json`。这不替代 Windows Authenticode 代码签名。
+若 Release 已发布成功但更新索引部署失败，或手动修改了 Release 说明，无需重新编译安装包，直接重跑索引工作流即可：
 
-当前签名私钥在开发机 `~/.config/cleartier/signing/updater.key`，应另行离线备份，禁止提交或随包交付。后续发布复用同一密钥；丢失密钥无法向现有客户端推送可信更新。轮换前先用旧密钥发布包含新公钥的过渡版本。
+```sh
+gh workflow run update-index.yml --ref main
+```
 
-客户端从 `https://oolongcha024.github.io/cleartier/updates/updates.json` 检查版本，再通过公开 Release 附件直链读取签名清单和安装包，全程不携带访问令牌、不查询 GitHub REST API。索引由 [Publish update index](../.github/workflows/update-index.yml) 使用内置 `GITHUB_TOKEN` 从已发布且附件完整的版本重建：`stable` 为最高正式版，`preview` 为包含正式版的最高版本；暂无候选时为 `null`。
-
-Pages 发布源设为 GitHub Actions，`github-pages` 环境允许 `main` 分支和 `v*` 标签部署。版本发布后调用索引工作流；手动编辑、撤回或删除 Release 也会重建。并发部署串行执行。索引失败不会回滚已发布 Release，可单独运行 `gh workflow run update-index.yml --ref main` 重试，无需重新编译安装包。`pnpm updates:generate` 可在 `.cache/update-site` 本地生成索引，输出目录也可作为参数指定。
-
-索引是 Pages 产物，Release 附件仍只有 ZIP、NSIS 和 `latest.json`。已发布的 rc1 使用旧版 API 检查入口，需通过原有更新路径或手动安装升级到包含静态更新源的新版本；后续版本继续使用同一签名公钥。
+也可在本地运行 `pnpm updates:generate [output-dir]` 验证索引生成结果（默认输出至 `.cache/update-site/updates/updates.json`）。
