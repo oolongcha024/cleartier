@@ -134,6 +134,8 @@ export function Select({
   onChange,
   options,
   label,
+  id,
+  'aria-describedby': describedBy,
   icon,
   className = '',
   popupClassName = '',
@@ -143,6 +145,8 @@ export function Select({
   onChange: (value: string) => void;
   options: SelectOption[];
   label: string;
+  id?: string;
+  'aria-describedby'?: string;
   icon?: string;
   className?: string;
   popupClassName?: string;
@@ -158,7 +162,12 @@ export function Select({
       }}
       items={options}
     >
-      <BaseSelect.Trigger className={`select-trigger ${className}`} aria-label={label}>
+      <BaseSelect.Trigger
+        id={id}
+        className={`select-trigger ${className}`}
+        aria-label={label}
+        aria-describedby={describedBy}
+      >
         {leading && <span className="select-leading">{leading}</span>}
         {icon && (
           <span className="select-leading">

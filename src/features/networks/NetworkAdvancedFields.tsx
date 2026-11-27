@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Hint, Icon, IconButton, Select, Switch, TextField } from '../../components/ui';
 import type { HostEnvironment } from '../../platform/client';
@@ -51,6 +52,8 @@ export function NetworkAdvancedFields({
   environment: HostEnvironment | null;
 }) {
   const { t } = useTranslation();
+  const p2pId = useId();
+  const p2pHintId = `${p2pId}-support`;
   const errorText = (field: keyof NetworkDraft) =>
     errors[field] ? t(`networkConfig.${errors[field]}`) : undefined;
   const macos = environment?.platform === 'macos';
@@ -130,22 +133,29 @@ export function NetworkAdvancedFields({
       </section>
       <section className="network-advanced-section" aria-labelledby="network-p2p-heading">
         <h3 id="network-p2p-heading">{t('networkConfig.connectionGroup')}</h3>
-        <div className="network-option-row">
-          <span>{t('networkConfig.p2pPolicy')}</span>
-          <Select
-            label={t('networkConfig.p2pPolicy')}
-            value={draft.p2pPolicy}
-            onChange={(value) => {
-              update('p2pPolicy', value as NetworkDraft['p2pPolicy']);
-              if (value === 'only') update('latencyFirst', false);
-            }}
-            options={p2pPolicies.map((value) => ({
-              value,
-              label: t(`networkConfig.p2pPolicies.${value}`),
-            }))}
-          />
+        <div className="text-field network-p2p-field">
+          <div className="text-field-control">
+            <label htmlFor={p2pId}>{t('networkConfig.p2pPolicy')}</label>
+            <Select
+              id={p2pId}
+              aria-describedby={p2pHintId}
+              className="network-p2p-select"
+              label={t('networkConfig.p2pPolicy')}
+              value={draft.p2pPolicy}
+              onChange={(value) => {
+                update('p2pPolicy', value as NetworkDraft['p2pPolicy']);
+                if (value === 'only') update('latencyFirst', false);
+              }}
+              options={p2pPolicies.map((value) => ({
+                value,
+                label: t(`networkConfig.p2pPolicies.${value}`),
+              }))}
+            />
+          </div>
+          <p id={p2pHintId} className="text-field-support">
+            {t(`networkConfig.p2pHints.${draft.p2pPolicy}`)}
+          </p>
         </div>
-        <p className="network-option-note">{t(`networkConfig.p2pHints.${draft.p2pPolicy}`)}</p>
         <ToggleRow
           label={t('networkConfig.latencyFirst')}
           hint={t(

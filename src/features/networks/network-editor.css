@@ -236,11 +236,21 @@
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 3px;
 }
-.network-option-note {
-  margin-top: -8px;
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--md-sys-color-on-surface-variant);
+.network-p2p-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  height: auto;
+  border: 0;
+  border-radius: inherit;
+  padding-inline: 16px 12px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.network-p2p-field .text-field-support {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
 }
 .network-editor-actions {
   display: flex;
