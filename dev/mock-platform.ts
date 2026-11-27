@@ -8,10 +8,15 @@ import { createMockUpdates } from './mock-updates.ts';
 /** All simulated effects remain in memory. Both the workbench and tests use this factory. */
 export async function createMockPlatform(scene = 'default') {
   const [feature, preset] = scene.split('.');
-  const networks = createMockNetworks(
-    undefined,
-    scene === 'testing' ? 'testing' : feature === 'networks' ? preset : 'default',
-  );
+  const networkPreset =
+    scene === 'testing'
+      ? 'testing'
+      : scene === 'diagnostics.pending'
+        ? 'starting'
+        : feature === 'networks'
+          ? preset
+          : undefined;
+  const networks = createMockNetworks(undefined, networkPreset);
   const updates = createMockUpdates(feature === 'updates' ? preset : 'idle');
   const desktopListeners = new Set<() => void>();
   const visibilityListeners = new Set<(visible: boolean) => void>();
@@ -67,14 +72,11 @@ export async function createMockPlatform(scene = 'default') {
     updates: [] as unknown[],
     responses: [] as { requestId: number; choice: string }[],
     failSave: false,
-    failExport: false,
-    cancelExport: false,
     failRespond: false,
     failRead: feature === 'diagnostics' && preset === 'failed',
     failLogs: false,
     holdRead: false,
     logs: 0,
-    exports: 0,
     request: (kind: 'close' | 'exit') => {
       status.pending = { id: ++sequence, kind };
       emit();
@@ -119,7 +121,10 @@ export async function createMockPlatform(scene = 'default') {
     preservedFields: config.officialToml ? ['listeners', 'routes', 'flags.future_flag'] : [],
   });
   if (feature === 'diagnostics') {
-    if (preset === 'issues') report.networks[0].interfacePresent = false;
+    if (preset === 'issues' || preset === 'multiple-issues') {
+      report.networks[0].interfacePresent = false;
+    }
+    if (preset === 'multiple-issues') report.configurationReadable = false;
     if (preset === 'incomplete') report.networks[0].interfacePresent = null;
     if (preset === 'idle') {
       report.networks = [];
@@ -208,12 +213,6 @@ export async function createMockPlatform(scene = 'default') {
           }
         }
         return structuredClone(report);
-      },
-      exportDiagnostics: async () => {
-        if (desktop.failExport) throw 'io';
-        if (desktop.cancelExport) return false;
-        desktop.exports++;
-        return true;
       },
       openLogs: async () => {
         if (desktop.failLogs) throw 'io';

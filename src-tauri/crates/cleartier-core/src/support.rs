@@ -1,4 +1,4 @@
-//! Diagnostic exports are constructed from an allowlist. No configuration,
+//! Diagnostic reports are constructed from an allowlist. No configuration,
 //! path, host name, address, endpoint, UUID or unstructured error is serialized.
 use crate::{
     connections::NetworkSnapshot,

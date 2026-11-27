@@ -102,7 +102,6 @@ export interface Platform {
     respond(requestId: number, choice: 'cancel' | 'background' | 'exit'): Promise<void>;
     exit(): Promise<void>;
     readDiagnostics(): Promise<DiagnosticReport>;
-    exportDiagnostics(): Promise<boolean>;
     openLogs(): Promise<void>;
   };
   officialConfiguration: OfficialConfiguration;

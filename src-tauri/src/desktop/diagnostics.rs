@@ -1,7 +1,5 @@
 use super::*;
 use cleartier_core::{connections::NetworkManager, process::CoreController, support::Report};
-use std::io::Write;
-use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 async fn report(app: &tauri::AppHandle) -> Report {
@@ -34,37 +32,6 @@ pub async fn diagnostics_read(app: tauri::AppHandle) -> Result<Report, &'static 
     Ok(report(&app).await)
 }
 
-#[tauri::command]
-pub async fn diagnostics_export(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> Result<bool, &'static str> {
-    let report = report(&app).await;
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(file) = app
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .add_filter("ClearTier diagnostics", &["json"])
-            .set_file_name("cleartier-diagnostics.json")
-            .blocking_save_file()
-        else {
-            return Ok(false);
-        };
-        let path = file.into_path().map_err(|_| "io")?;
-        let mut output =
-            tempfile::NamedTempFile::new_in(path.parent().ok_or("io")?).map_err(|_| "io")?;
-        let bytes = serde_json::to_vec_pretty(&report).map_err(|_| "io")?;
-        output
-            .write_all(&bytes)
-            .and_then(|_| output.as_file().sync_all())
-            .map_err(|_| "io")?;
-        output.persist(path).map_err(|_| "io")?;
-        Ok(true)
-    })
-    .await
-    .map_err(|_| "io")?
-}
 #[tauri::command]
 pub async fn logs_open(app: tauri::AppHandle) -> Result<(), &'static str> {
     tauri::async_runtime::spawn_blocking(move || {

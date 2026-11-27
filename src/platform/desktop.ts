@@ -13,5 +13,3 @@ export const respondDesktop = (requestId: number, choice: 'cancel' | 'background
   platform.desktop.respond(requestId, choice);
 export const exitDesktop = () => platform.desktop.exit();
 export const readDiagnostics = () => platform.desktop.readDiagnostics();
-export const exportDiagnostics = () => platform.desktop.exportDiagnostics();
-export const openLogs = () => platform.desktop.openLogs();

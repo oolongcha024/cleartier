@@ -58,7 +58,6 @@ export const nativePlatform: Platform = {
     respond: (requestId, choice) => invoke('desktop_respond', { requestId, choice }),
     exit: () => invoke('desktop_exit'),
     readDiagnostics: () => invoke('diagnostics_read'),
-    exportDiagnostics: () => invoke('diagnostics_export'),
     openLogs: () => invoke('logs_open'),
   },
   officialConfiguration: {

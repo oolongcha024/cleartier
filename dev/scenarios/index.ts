@@ -59,7 +59,9 @@ export const scenarios: readonly Scenario[] = [
   ...[
     ['healthy', '正常'],
     ['checking', '检查中'],
+    ['pending', '连接状态变化中'],
     ['issues', '发现问题'],
+    ['multiple-issues', '发现多个问题'],
     ['incomplete', '数据不完整'],
     ['failed', '检查失败'],
     ['idle', '未运行'],

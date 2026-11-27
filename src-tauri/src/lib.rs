@@ -51,7 +51,6 @@ pub fn run() {
             desktop::lifecycle::desktop_exit,
             desktop::lifecycle::desktop_respond,
             desktop::diagnostics::diagnostics_read,
-            desktop::diagnostics::diagnostics_export,
             desktop::diagnostics::logs_open,
             host_environment,
             core_version,

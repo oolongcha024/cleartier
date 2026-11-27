@@ -4,6 +4,7 @@ import { createMockPlatform } from '../dev/mock-platform.ts';
 import { scenarios, scenariosForPage } from '../dev/scenarios/index.ts';
 import { createUpdateStore } from '../src/features/updates/update-store.ts';
 import { createNetworkStore } from '../src/features/networks/network-store.ts';
+import { summarizeDiagnostics } from '../src/features/settings/diagnostics.ts';
 
 test('development scene choices follow the current page', () => {
   const expectedGroups = {
@@ -30,6 +31,34 @@ test('development scene choices follow the current page', () => {
     networkIds,
     dashboardIds.filter((id) => id !== 'networks.no-peers'),
   );
+});
+
+test('the pending diagnostics scene is selectable and reports a transition', async () => {
+  const scene = scenariosForPage('/settings').find((option) => option.id === 'diagnostics.pending');
+  assert.ok(scene);
+  const environment = await createMockPlatform(scene.id);
+  try {
+    const report = await environment.platform.desktop.readDiagnostics();
+    assert.equal(summarizeDiagnostics(report).summary, 'pending');
+  } finally {
+    environment.dispose();
+  }
+});
+
+test('the multiple-issues diagnostics scene reports two confirmed problems', async () => {
+  const scene = scenariosForPage('/settings').find(
+    (option) => option.id === 'diagnostics.multiple-issues',
+  );
+  assert.ok(scene);
+  const environment = await createMockPlatform(scene.id);
+  try {
+    const report = await environment.platform.desktop.readDiagnostics();
+    const result = summarizeDiagnostics(report);
+    assert.equal(result.summary, 'issues');
+    assert.equal(result.issues.length, 2);
+  } finally {
+    environment.dispose();
+  }
 });
 
 for (const scene of scenarios) {
