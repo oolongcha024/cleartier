@@ -2,11 +2,10 @@ import { spawn } from 'node:child_process';
 import { readFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { devEnvironment } from './dev-environment.ts';
+import tauriConfig from '../src-tauri/tauri.conf.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const development = devEnvironment();
-const url = `${development.devUrl}/`;
+const url = new URL(tauriConfig.build.devUrl);
 const cli = process.env.AGENT_BROWSER_BIN ?? 'agent-browser';
 const defaultSuites = [
   ['navigation-overflow'],
@@ -27,7 +26,7 @@ const defaultSuites = [
   ].map((name) => [name, 'testing']),
 ];
 const suites = [...defaultSuites, ['route-transitions']];
-const requested = development.remaining;
+const requested = process.argv.slice(2);
 const chosen = requested.length
   ? suites.filter(([name]) => requested.includes(name))
   : defaultSuites;
@@ -62,17 +61,10 @@ let server;
 await mkdir(join(root, '.cache/browser'), { recursive: true });
 try {
   if (!(await available())) {
-    server = spawn(
-      process.execPath,
-      [
-        join(root, 'node_modules/vite/bin/vite.js'),
-        '--host',
-        development.host,
-        '--port',
-        String(development.port),
-      ],
-      { cwd: root, stdio: 'ignore' },
-    );
+    server = spawn(process.execPath, [join(root, 'node_modules/vite/bin/vite.js')], {
+      cwd: root,
+      stdio: 'ignore',
+    });
     const deadline = Date.now() + 15000;
     while (!(await available())) {
       if (Date.now() > deadline || server.exitCode !== null)

@@ -62,14 +62,12 @@ jobs:
           toolchain: '1.96.0'
           components: rustfmt
           targets: x86_64-pc-windows-msvc
-      - name: Set up Windows build tools
-        run: ./scripts/windows/setup-build-tools.ps1
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
           cache-on-failure: true
-      - name: Check build environment
+      - name: Record build environment
         run: |
           git config --global core.longpaths true
           New-Item -ItemType Directory -Force artifacts/windows-x64/checks | Out-Null
@@ -78,12 +76,11 @@ jobs:
             (node --version)
             (pnpm --version)
             (rustc --version)
-            (protoc --version)
-            "7zip: $((Get-Command 7z).Source)"
-            "MSVC: $((Get-Command cl).Source)"
           ) | Set-Content artifacts/windows-x64/checks/environment.txt -Encoding utf8
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Prepare Windows workspace
+        run: pnpm prepare:windows
       - name: Build and verify Windows packages
         run: pnpm build:windows $env:BUILD_BUNDLE
       - name: Upload verified packages

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -14,7 +15,7 @@ import { test } from 'node:test';
 import { stageProgram } from '../scripts/windows/build.mjs';
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'cleartier-package-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'cleartier-package-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const resources = join(root, 'src-tauri/resources/windows');
   mkdirSync(join(resources, 'licenses'), { recursive: true });
@@ -31,7 +32,7 @@ function fixture(t) {
     'WinDivert64.sys',
     'Packet.lib',
     'core-resources.json',
-    'check-core.ps1',
+    'local-diagnostic.ps1',
     'debug.pdb',
   ]) {
     writeFileSync(join(resources, name), `fixture ${name}`);

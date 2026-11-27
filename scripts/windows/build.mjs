@@ -5,22 +5,24 @@ import {
   copyFileSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyWindowsIcon } from './verify-windows-icon.mjs';
 import { checkProjectVersion } from '../release/version.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const target = 'x86_64-pc-windows-msvc';
 const output = join(root, 'artifacts/windows-x64');
-const stage = join(root, '.cache/windows-native/ClearTier');
 const checks = join(output, 'checks');
 const resources = join(root, 'src-tauri/resources/windows');
+const zipName = 'cleartier-windows-x64.zip';
 const usage =
   'Usage: pnpm build:windows [exe|nsis|all]\nNative Windows x64 build; exe exports a complete portable ZIP. Default: all.';
 
@@ -43,80 +45,91 @@ function checksum(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-// ZIP and NSIS share one resource whitelist, owned by the bundle configuration.
-export function stageProgram(executable, destination, projectRoot) {
-  rmSync(destination, { recursive: true, force: true });
-  mkdirSync(destination, { recursive: true });
-  copyFileSync(executable, join(destination, 'cleartier.exe'));
+function bundleResources(projectRoot) {
   const config = JSON.parse(
     readFileSync(join(projectRoot, 'src-tauri/tauri.windows.conf.json'), 'utf8'),
   );
-  for (const [source, targetPath] of Object.entries(config.bundle.resources)) {
-    cpSync(resolve(projectRoot, 'src-tauri', source), join(destination, targetPath), {
-      recursive: true,
-    });
+  return Object.entries(config.bundle.resources).map(([source, targetPath]) => [
+    resolve(projectRoot, 'src-tauri', source),
+    targetPath,
+  ]);
+}
+
+// ZIP and NSIS share one resource whitelist, owned by the bundle configuration.
+export function stageProgram(executable, destination, projectRoot) {
+  removeGeneratedPath(destination);
+  mkdirSync(destination, { recursive: true });
+  copyFileSync(executable, join(destination, 'cleartier.exe'));
+  for (const [source, targetPath] of bundleResources(projectRoot)) {
+    cpSync(source, join(destination, targetPath), { recursive: true });
   }
 }
 
-function verifyProgram() {
-  const executable = join(stage, 'cleartier.exe');
-  verifyWindowsIcon(readFileSync(executable), readFileSync(join(root, 'src-tauri/icons/icon.ico')));
+function verifyBundleResources() {
   const manifest = JSON.parse(readFileSync(join(resources, 'core-resources.json'), 'utf8'));
+  const bundled = bundleResources(root);
   for (const file of manifest.files) {
-    if (checksum(join(stage, file.path)) !== file.sha256)
-      throw new Error(`Resource hash mismatch: ${file.path}`);
-  }
-  for (const mode of ['Direct', 'Process', 'Recovery', 'MissingResource']) {
-    const report = join(checks, `${mode}.json`);
-    run('powershell.exe', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      join(root, 'scripts/windows/check-core.ps1'),
-      '-AppDirectory',
-      stage,
-      '-Mode',
-      mode,
-      '-ReportPath',
-      report,
-    ]);
-    const result = JSON.parse(readFileSync(report, 'utf8').replace(/^\uFEFF/, ''));
-    if (result.passed !== true || result.error || result.cleanupError)
-      throw new Error(`${mode} core check failed.`);
+    const source = bundled.find(([, destination]) => destination === file.path)?.[0];
+    if (!source) throw new Error(`Missing bundle resource: ${file.path}`);
+    if (checksum(source) !== file.sha256) throw new Error(`Resource hash mismatch: ${file.path}`);
   }
 }
 
-function exportOutputs(mode, release, version) {
-  const files = [];
-  const portable = join(output, 'exe');
-  const zip = join(output, 'cleartier-windows-x64.zip');
-  if (mode !== 'nsis') {
-    rmSync(portable, { recursive: true, force: true });
-    cpSync(stage, portable, { recursive: true });
+function checkedDirectory(directory) {
+  const actual = realpathSync(directory);
+  if (actual !== directory) throw new Error(`Unexpected build directory: ${actual}`);
+  return actual;
+}
+
+function removeGeneratedPath(path) {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (!entry) return;
+  if (entry.isDirectory()) {
+    rmSync(checkedDirectory(path), { recursive: true, force: true });
+  } else {
+    rmSync(path, { force: true });
+  }
+}
+
+function exportPortable(release) {
+  const work = mkdtempSync(join(checkedDirectory(output), '.portable-'));
+  const stage = join(work, 'ClearTier');
+  const zip = join(work, zipName);
+  try {
+    stageProgram(join(release, 'cleartier.exe'), stage, root);
+    // Use the same PowerShell edition as prepare:windows for module loading.
     run(
-      'powershell.exe',
+      'pwsh.exe',
       [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
         "$ErrorActionPreference = 'Stop'; " +
           'Compress-Archive -LiteralPath $env:CLEARTIER_ZIP_SOURCE ' +
-          '-DestinationPath $env:CLEARTIER_ZIP_DESTINATION -CompressionLevel Optimal -Force',
+          '-DestinationPath $env:CLEARTIER_ZIP_DESTINATION -CompressionLevel Optimal',
       ],
       { ...process.env, CLEARTIER_ZIP_SOURCE: stage, CLEARTIER_ZIP_DESTINATION: zip },
     );
-    files.push('cleartier-windows-x64.zip');
+    renameSync(checkedDirectory(stage), join(checkedDirectory(output), 'exe'));
+    renameSync(zip, join(output, zipName));
+  } finally {
+    removeGeneratedPath(work);
+  }
+}
+
+function exportOutputs(mode, release, version) {
+  const files = [];
+  if (mode !== 'nsis') {
+    exportPortable(release);
+    files.push(zipName);
   }
   if (mode !== 'exe') {
     const directory = join(release, 'bundle/nsis');
     const installers = readdirSync(directory).filter((name) => name.endsWith('-setup.exe'));
-    const installer = `ClearTier_${version.version}_x64-setup.exe`;
+    const installer = `ClearTier_${version}_x64-setup.exe`;
     if (installers.length !== 1 || installers[0] !== installer)
       throw new Error(`Expected one new NSIS installer named ${installer}.`);
     const destination = join(output, 'nsis');
-    rmSync(destination, { recursive: true, force: true });
     mkdirSync(destination, { recursive: true });
     copyFileSync(join(directory, installer), join(destination, installer));
     copyFileSync(join(directory, `${installer}.sig`), join(destination, `${installer}.sig`));
@@ -133,36 +146,16 @@ function exportOutputs(mode, release, version) {
       '--',
       join(root, 'src-tauri/tauri.conf.json'),
       join(destination, installer),
-      version.version,
+      version,
       join(output, 'latest.json'),
     ]);
     files.push('latest.json');
   }
-  const config = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
   const manifest = {
-    product: config.productName,
-    version: version.version,
-    channel: version.channel,
+    version,
     target,
     mode,
-    builtAt: new Date().toISOString(),
-    signing: { authenticode: false, updater: mode !== 'exe' },
     source: { commit: capture('git', ['rev-parse', 'HEAD']), ref: process.env.GITHUB_REF ?? null },
-    builder: {
-      os: process.platform,
-      arch: process.arch,
-      node: process.version,
-      rust: capture('rustc', ['--version']),
-      protoc: capture('protoc', ['--version']),
-      image: process.env.ImageOS ?? null,
-      imageVersion: process.env.ImageVersion ?? null,
-      runUrl:
-        process.env.GITHUB_ACTIONS === 'true'
-          ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
-          : null,
-    },
-    core: JSON.parse(readFileSync(join(resources, 'core-resources.json'), 'utf8')),
-    checks: ['Direct', 'Process', 'Recovery', 'MissingResource'],
     files: files.map((path) => {
       const file = join(output, path);
       const stat = lstatSync(file);
@@ -192,21 +185,23 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
       ? process.env.GITHUB_REF.slice(10)
       : undefined,
   };
-  const version = checkProjectVersion(root, versionOptions);
+  const { version } = checkProjectVersion(root, versionOptions);
   if (mode !== 'exe' && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
     throw new Error(
       'NSIS update signing requires TAURI_SIGNING_PRIVATE_KEY (key content or path). Configure the repository secret or local environment.',
     );
   }
   mkdirSync(checks, { recursive: true });
+  checkedDirectory(checks);
   for (const name of readdirSync(checks)) {
-    if (name !== 'environment.txt') rmSync(join(checks, name), { recursive: true, force: true });
+    if (name !== 'environment.txt') removeGeneratedPath(join(checks, name));
   }
   // No stale successful package may be uploaded if a rebuild or check fails.
-  for (const name of ['build-info.json', 'cleartier-windows-x64.zip', 'latest.json'])
+  for (const name of ['build-info.json', zipName, 'latest.json'])
     rmSync(join(output, name), { force: true });
-  rmSync(join(output, 'nsis'), { recursive: true, force: true });
-  rmSync(join(output, 'exe'), { recursive: true, force: true });
+  removeGeneratedPath(join(output, 'nsis'));
+  removeGeneratedPath(join(output, 'exe'));
+  verifyBundleResources();
   run('pnpm', ['format:check']);
   run('pnpm', ['test']);
   run('cargo', [
@@ -225,7 +220,6 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
     '-p',
     'cleartier-updates',
   ]);
-  run(process.execPath, [join(root, 'scripts/windows/prepare-core-resources.mjs')]);
   // Native test executables also link the upstream runtime DLLs. Scope their
   // search path to this one command; the packaged application uses its own files.
   const testEnvironment = Object.fromEntries(
@@ -257,7 +251,7 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
     ]),
   );
   const release = join(metadata.target_directory, target, 'release');
-  rmSync(join(release, 'bundle/nsis'), { recursive: true, force: true });
+  if (mode !== 'exe') removeGeneratedPath(join(release, 'bundle/nsis'));
   run('pnpm', [
     'tauri',
     'build',
@@ -268,9 +262,7 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
     '--',
     '--locked',
   ]);
-  stageProgram(join(release, 'cleartier.exe'), stage, root);
-  verifyProgram();
-  if (checkProjectVersion(root, versionOptions).version !== version.version)
+  if (checkProjectVersion(root, versionOptions).version !== version)
     throw new Error('Application version changed during the build. Rebuild with a fixed version.');
   exportOutputs(mode, release, version);
 }

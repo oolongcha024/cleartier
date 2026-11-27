@@ -18,11 +18,11 @@ pub struct Package {
 }
 pub type Updates = UpdateManager<Native>;
 
-fn distribution() -> Distribution {
+fn distribution(_app: &tauri::AppHandle) -> Distribution {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         let installed = windows_registry::CURRENT_USER
-            .open("Software\\app.cleartier.desktop\\Installer")
+            .open(format!("Software\\{}\\Installer", _app.config().identifier))
             .and_then(|key| key.get_string("Path"))
             .ok()
             .and_then(|path| {
@@ -51,7 +51,7 @@ fn plugin_error(error: tauri_plugin_updater::Error) -> Error {
 impl Backend for Native {
     type Package = Package;
     fn distribution(&self) -> Distribution {
-        distribution()
+        distribution(&self.app)
     }
     async fn find(&self, current: &str, prereleases: bool) -> Result<Option<Candidate>> {
         UpdateSource::new()?.find(current, prereleases).await
@@ -103,7 +103,7 @@ impl Backend for Native {
     }
 
     async fn install(&self, package: &Package, confirmed: bool) -> Result<()> {
-        if distribution() != Distribution::Installed {
+        if self.distribution() != Distribution::Installed {
             return Err(Error::new("portable"));
         }
         package

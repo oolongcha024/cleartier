@@ -1,44 +1,47 @@
 # 开发指南
 
-## 环境与启动
+## 启动桌面开发版
 
-Node.js 与 pnpm 要求见 [package.json](../package.json)，Rust 与原生构建依赖以 [CI 工作流](../.github/workflows/check.yml)为准。桌面调试还需 [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)、图形环境、protoc 和 libclang；浏览器预览无需桌面开发库。
+在 Windows x64 上准备 Node.js、pnpm、PowerShell 7、Rust MSVC 工具链和 Tauri 系统依赖。确认终端能运行 `pwsh`。安装包含 `libclang.dll` 的 LLVM，例如用 `scoop install llvm`，然后打开新的终端。 [Node.js 与 pnpm 版本](../package.json) · [Windows 构建环境](../.github/workflows/windows-build.yml) · [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)
 
-```sh
+在仓库根目录安装前端依赖并准备本机开发所需的资源。
+
+```powershell
 pnpm install --frozen-lockfile
-pnpm dev --host 10.126.179.2 --port 5173
+pnpm prepare:windows
 ```
 
-上述命令监听 `10.126.179.2`，访问 `http://10.126.179.2:5173`。`--host` 与 `--port` 支持空格或等号写法，例如 `--host=10.126.179.2 --port=5188`，热更新使用同一地址。地址优先级为命令行 `--host` → 旧环境变量 `CLEARTIER_DEV_HOST` → `.env.local` → `localhost`；后两种旧配置仍兼容，但不再需要设置。端口未指定时，开发服务为 `5173`、产物资源预览为 `4174`。
+`pnpm prepare:windows` 检查 `libclang.dll`，在 `.cache/windows-build-tools/` 缓存校验过的 `protoc`，并按 Cargo 锁文件准备 EasyTier 的 Windows 资源。脚本把 `PROTOC` 和 `PROTOC_INCLUDE` 写入当前工作目录的 `.cargo/config.toml`，新终端也能直接构建。已有自定义 Cargo 配置时，按脚本提示补齐这两项。清理缓存或原生资源、更新锁定的 EasyTier 或 WinDivert 版本后，重新运行一次。
 
-前端监听、热更新、`pnpm tauri dev` 和浏览器测试共用此地址，开发端口可用 `--port` 调整。Tauri 调试通过临时配置同步覆盖 `devUrl` 和前端启动命令，自动向前端传递相同的 `--host / --port`，不修改仓库配置；正式构建不读取这项本机设置。前端只有一套页面与 Store，数据来源在创建 Store 前统一选择；浏览器用于开发调试，正式产品依赖 Tauri。
+日常运行 `pnpm dev`。命令加载开发配置，启动本机前端服务并打开 **ClearTier Dev** 窗口。开发版和正式版各有独立的单实例锁、配置目录和 Windows 开机启动项。直接调用 Tauri CLI 使用基础配置。 [开发版配置](../src-tauri/tauri.dev.conf.json)
 
-| 命令                                             | 用途                                                      |
-| ------------------------------------------------ | --------------------------------------------------------- |
-| `pnpm tauri dev --host 10.126.179.2 --port 5173` | 原生桌面调试；会启动前端服务，先停止独立运行的 `pnpm dev` |
-| `pnpm build`                                     | 版本校验、类型检查及前端构建                              |
-| `pnpm preview --host 10.126.179.2 --port 4174`   | 在 `4174` 端口检查构建资源；正式产物的原生功能需要 Tauri  |
-| `pnpm tauri build`                               | 本机桌面构建                                              |
-| `pnpm theme:generate`                            | 修改 `src/theme/palettes.ts` 后生成主题令牌               |
-| `pnpm icons:generate`                            | 修改标志或品牌配色后生成网页、桌面图标                    |
+只看前端时，运行 `pnpm web:dev`，在本机浏览器打开终端显示的地址。这条命令只需要 Node.js 和 pnpm。两条开发命令均使用本机 `5173` 端口。切换入口前，先在终端停止当前开发命令。浏览器回归可以复用正在运行的前端服务。
 
-主题与图标生成结果随代码提交，普通构建不需要重新生成。开发端口被占用时明确报错，不会自动切换端口；可停止已有服务或用 `--port` 指定其他端口。Tauri 的地址参数放在第一个 `--` 之前，其后的 runner／应用参数保持原样。
+| 命令                  | 用途                                        |
+| --------------------- | ------------------------------------------- |
+| `pnpm preview`        | 在本机 `4174` 端口检查构建后的前端资源      |
+| `pnpm tauri build`    | 按基础配置构建桌面应用                      |
+| `pnpm theme:generate` | 修改 `src/theme/palettes.ts` 后生成主题令牌 |
+| `pnpm icons:generate` | 修改标志或品牌配色后生成网页和桌面图标      |
+
+主题与图标生成结果随代码提交。
 
 ## 开发场景与模拟数据
 
-打开 `http://10.126.179.2:5173`，点击右下角“开发 · 模拟数据”面板，选择网络、软件更新、诊断或桌面场景。下载场景支持进度滑块；外观可选择浅色、深色或跟随系统，窗口尺寸通过浏览器或 Tauri 窗口调整。
+**ClearTier Dev** 默认接真实后端。改样式时，在窗口右下角打开**开发 · 模拟数据**面板，切到模拟数据并选择场景。可用场景包括网络连接失败、更新下载中和诊断异常。拖动进度滑块可检查下载进度样式。调整窗口大小和主题可检查布局。浏览器预览默认用模拟数据，也能选择相同场景。
 
-浏览器开发默认使用模拟数据；Tauri 开发默认使用真实数据，可在同一面板中切换到模拟数据。URL 的 `dataSource=mock` 与 `scene` 保存当前选择，便于复制和刷新复现。例如：
-
-- [更新下载中](http://10.126.179.2:5173/?dataSource=mock&scene=updates.downloading#/settings/about)
-- [网络连接失败](http://10.126.179.2:5173/?dataSource=mock&scene=networks.failed#/)
-- [诊断异常](http://10.126.179.2:5173/?dataSource=mock&scene=diagnostics.issues#/settings)
-
-切换数据来源、场景或调试外观会重新加载页面，丢弃当前草稿、重建 Store 并重置模拟配置和异步任务。模拟数据全部保存在内存；系统启动项、剪贴板、文件、网络及安装操作均由模拟实现接管。主题偏好仍使用前端自己的本地存储。
+切换数据来源、场景或调试外观会重新加载页面，丢弃当前草稿并重置模拟状态。模拟数据保存在内存。页面发起的启动项、剪贴板、文件、网络和安装操作由模拟实现处理。Tauri 窗口的 Rust 进程继续运行，使用开发版目录。主题偏好保存在前端本地存储中。
 
 平台合同位于 [contracts.ts](../src/platform/contracts.ts)，真实实现位于 [native.ts](../src/platform/native.ts)。开发实现集中在 [dev/](../dev/)：场景目录为 [scenarios/index.ts](../dev/scenarios/index.ts)，网络种子数据为 [scenarios/networks.ts](../dev/scenarios/networks.ts)，网络、更新和其余平台行为分别由 `mock-networks.ts`、`mock-updates.ts`、`mock-platform.ts` 提供。新增场景时同时注册目录并设置对应模拟状态。浏览器测试直接复用这些实现，`scene=testing` 提供稳定的测试初始数据。
 
-`src/main.tsx` 仅在 `import.meta.env.DEV` 下加载开发入口；正式构建固定使用真实 Tauri 实现，忽略场景 URL。构建插件会拒绝包含 `dev/` 或 `tests/` 模块的产物。`pnpm test` 同时验证构建隔离和模拟实例间的状态隔离。原来的 `/dev/updates.html` 独立入口已移除，统一从应用入口调试。
+`src/main.tsx` 仅在 `import.meta.env.DEV` 下加载开发入口。正式构建使用真实 Tauri 实现。构建插件会拒绝包含 `dev/` 或 `tests/` 模块的产物。`pnpm test` 验证构建隔离和模拟实例间的状态隔离。
+
+### 验证开发版与正式版并行
+
+1. 保持已安装的正式版运行。在仓库中运行 `pnpm dev`，确认 **ClearTier Dev** 另开窗口，托盘菜单也显示正确名称。
+2. 在开发版使用真实数据，保存一条测试配置。重新打开开发版确认配置保留，再检查正式版仍显示原有配置。
+3. 在开发版切到模拟数据，选择网络连接失败或更新下载中。修改样式，确认桌面窗口热更新。
+4. 从开发版托盘退出，确认正式版的窗口和托盘仍可用。
 
 ## 自动化检查
 
@@ -50,8 +53,10 @@ VS Code 按仓库推荐安装 Prettier 和 rust-analyzer 后，按语言保存�
 
 ```sh
 pnpm format:check
+pnpm version:check
 pnpm test
-pnpm build
+pnpm typecheck
+pnpm exec vite build
 cargo check --locked --manifest-path src-tauri/Cargo.toml --workspace
 cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-config -p cleartier-core -p cleartier-updates
 ```
@@ -61,41 +66,39 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-config -p 
 ```sh
 npm install --global agent-browser@0.38.0
 agent-browser install
-pnpm test:browser --host 10.126.179.2 --port 5173
+pnpm test:browser
 ```
 
-可追加场景名，例如 `pnpm test:browser --host 10.126.179.2 --port 5173 network-editor-session desktop-lifecycle`。路由切换时的加载提示和脚本请求可单独用 `pnpm test:browser --host 10.126.179.2 --port 5173 route-transitions` 检查，此场景仅按名称运行。脚本使用共享模拟数据来源，自动启动或复用开发服务、隔离浏览器会话并清理；失败截图在 `.cache/browser/`。`BROWSER_WIDTH / BROWSER_HEIGHT / BROWSER_COLOR_SCHEME / BROWSER_REDUCED_MOTION` 用于最小窗口、深色及减少动态效果检查。测试覆盖边界和实机步骤见[测试与验收](testing.md)。
+可追加场景名，例如 `pnpm test:browser network-editor-session desktop-lifecycle`。用 `pnpm test:browser route-transitions` 单独检查路由切换时的加载提示和脚本请求。脚本启动或复用本机前端服务，并用独立浏览器会话运行模拟场景。失败截图位于 `.cache/browser/`。设置 `BROWSER_WIDTH`、`BROWSER_HEIGHT`、`BROWSER_COLOR_SCHEME` 和 `BROWSER_REDUCED_MOTION` 可检查最小窗口、深色及减少动态效果。 [测试与验收](testing.md)
 
 ## Windows 构建
 
-Windows x64 本机需要 MSVC、Windows SDK、Rust MSVC target、Git 和 protoc 等工具，具体版本及环境设置以 [Windows 工作流](../.github/workflows/windows-build.yml)为准。
+在 Windows x64 本机打包或运行原生 Rust 测试前，先按[桌面开发版启动步骤](#启动桌面开发版)准备工具和资源。
 
-CI 使用 PowerShell 7 运行 [setup-build-tools.ps1](../scripts/windows/setup-build-tools.ps1)：调用 Visual Studio 官方开发环境入口启用 x64 工具链，校验固定 SHA-256 后解压 protoc 21.12，并验证编译、链接与标准 protobuf 导入。环境增量传递给后续步骤；签名凭据不写入日志。Action 使用原生 Node 24 版本并固定完整提交 SHA，项目 Node.js 版本单独固定。
-
-直接执行 Windows 核心测试前，先运行 `node scripts/windows/prepare-core-resources.mjs` 准备运行资源与链接库；下面的标准构建命令会自动准备：
+本机和 Windows CI 都先运行 `pnpm prepare:windows`，再执行构建。准备脚本复用已有的 `protoc` 缓存，并按当前锁文件刷新 EasyTier 资源。 [Windows 工作流](../.github/workflows/windows-build.yml) · [Windows 准备脚本](../scripts/windows/prepare.ps1)
 
 ```sh
 pnpm build:windows all
 ```
 
-参数可选 `exe`、`nsis`、`all`，其中 `exe` 导出完整免安装 ZIP。Linux 远程开发使用手动触发的 GitHub Actions，无需在宿主机安装 Windows 工具链：
+参数可选 `exe`、`nsis` 和 `all`。`exe` 导出完整免安装目录和 ZIP，`nsis` 导出签名安装包和更新清单，`all` 从同一次 Tauri 构建导出两种包。需要分享候选版本的验收包时，可以手动触发 GitHub Actions 构建。
 
 ```sh
 gh workflow run windows-build.yml --ref main -f bundle=all
 gh run list --workflow windows-build.yml
 ```
 
-手动触发只生成 Actions Artifacts，支持选择产物类型。`cleartier-windows-x64-*` 包含用户测试包和更新清单；`windows-diagnostics-*` 单独保存构建清单、检查报告与日志。构建后独立下载两个 Artifact，核对合并目录、来源提交、文件大小与 SHA-256；手动构建也执行此检查。推送 `v*` 标签时固定构建 `all`，检查通过后自动上传至 Release 草稿，再发布。正常产物须通过测试、原生编译、图标／资源校验及打包程序检查；Artifacts 保留期限以工作流为准。
+手动触发只生成 Actions Artifacts，支持选择产物类型。`cleartier-windows-x64-*` 包含用户测试包和更新清单，`windows-diagnostics-*` 单独保存构建清单、环境信息和失败日志。构建后独立下载两个 Artifact，核对合并目录、来源提交、文件大小与 SHA-256；手动构建也执行此检查。推送 `v*` 标签时固定构建 `all`，检查通过后自动上传至 Release 草稿，再发布。正常产物须通过测试、原生编译和资源校验。Artifacts 保留期限以工作流为准。
 
 | 内容                         | 本机构建位置                                                                    |
 | ---------------------------- | ------------------------------------------------------------------------------- |
 | 免安装目录／ZIP              | `artifacts/windows-x64/exe/`、`artifacts/windows-x64/cleartier-windows-x64.zip` |
 | NSIS 安装包                  | `artifacts/windows-x64/nsis/`                                                   |
 | 签名更新清单                 | `artifacts/windows-x64/latest.json`                                             |
-| 版本、来源、工具链及 SHA-256 | `artifacts/windows-x64/build-info.json`                                         |
-| 检查报告与失败诊断           | `artifacts/windows-x64/checks/`                                                 |
+| 版本、目标、模式、来源和产物 | `artifacts/windows-x64/build-info.json`                                         |
+| 环境信息与失败日志           | `artifacts/windows-x64/checks/`                                                 |
 
-构建入口为 [scripts/windows/build.mjs](../scripts/windows/build.mjs)。ZIP 与 NSIS 共用运行资源白名单，携带程序、DLL／驱动和许可文本；检查脚本及已嵌入程序的资源清单不随包交付。`build-info.json` 和检查报告保留在本机构建目录及独立诊断 Artifact，发布任务从中读取内部证据进行校验。Release 附件只有 ZIP、NSIS 和 `latest.json`；签名嵌入更新清单，`.sig` 不单独发布。先查看检查报告和工具链错误，交付时核对提交及校验值。
+构建入口为 [scripts/windows/build.mjs](../scripts/windows/build.mjs)。ZIP 与 NSIS 共用运行资源白名单，携带程序、DLL／驱动和许可文本。`build-info.json` 保留在本机构建目录及独立诊断 Artifact，发布任务读取它来验证版本、提交和产物哈希。Release 附件只有 ZIP、NSIS 和 `latest.json`，更新清单包含安装包签名。构建失败时查看环境信息和失败日志。
 
 ## 版本管理
 

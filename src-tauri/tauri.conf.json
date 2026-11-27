@@ -5,16 +5,15 @@
   "identifier": "app.cleartier.desktop",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build"
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeDevCommand": "pnpm web:dev",
+    "beforeBuildCommand": "pnpm version:check && pnpm typecheck && pnpm exec vite build"
   },
   "app": {
     "windows": [
       {
         "label": "main",
         "visible": false,
-        "title": "ClearTier",
         "width": 1200,
         "height": 800,
         "minWidth": 900,

@@ -92,6 +92,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         lifecycle::shutdown(&handle);
         return Ok(());
     }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_title(&app.package_info().name);
+    }
     // Tray failure must not make the only window disappear without a way back.
     let tray_available = lifecycle::create_tray(app).is_ok();
     app.state::<Desktop>()

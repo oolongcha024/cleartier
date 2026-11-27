@@ -26,7 +26,6 @@ pub fn run() {
     #[cfg(not(windows))]
     let builder = builder.plugin(
         tauri_plugin_autostart::Builder::new()
-            .app_name("ClearTier")
             .arg("--background")
             .build(),
     );

@@ -33,14 +33,15 @@ ClearTier 面向异地组网、远程办公和游戏联机，将多网络连接�
 
 ## 本地开发
 
-按 [package.json](package.json) 的要求准备 Node.js 和 pnpm，在仓库目录运行：
+按开发指南准备 Windows 工具链。首次使用此工作目录时，安装依赖并运行一次 `pnpm prepare:windows`。 [开发指南](docs/development.md#启动桌面开发版)
 
-```sh
+```powershell
 pnpm install --frozen-lockfile
-pnpm dev --host 10.126.179.2 --port 5173
+pnpm prepare:windows
+pnpm dev
 ```
 
-上述命令访问 `http://10.126.179.2:5173`，支持热更新。开发地址可直接通过 `--host` 和 `--port` 指定，无需设置环境变量。浏览器仅用于开发，通过右下角开发面板选择模拟场景；页面和状态管理与桌面客户端共用，真实组网需运行 Tauri。Tauri 调试、系统依赖和检查命令见[开发指南](docs/development.md)。
+`pnpm dev` 打开 **ClearTier Dev**。开发版和正式版各用一套配置，可以同时打开。默认接真实后端。看样式时，在右下角开发面板切到模拟数据。
 
 ## 文档
 

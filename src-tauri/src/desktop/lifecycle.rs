@@ -6,11 +6,12 @@ use tauri::{
 };
 
 pub(super) fn create_tray(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "打开 ClearTier", true, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "exit", "退出 ClearTier", true, None::<&str>)?;
+    let name = &app.package_info().name;
+    let open = MenuItem::with_id(app, "open", format!("打开 {name}"), true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "exit", format!("退出 {name}"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &exit])?;
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("ClearTier")
+        .tooltip(name.as_str())
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

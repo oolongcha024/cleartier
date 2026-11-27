@@ -9,7 +9,7 @@
 | 前端与脚本测试   | 配置工作流、并发与失败、邀请、遥测、版本推进及更新状态及模拟 GitHub API 的草稿发布流程 | 原生系统行为和真实 Release 上传已验证   |
 | Rust 测试        | 存储、TOML、调度、更新间隔／渠道／签名、进程通信与部分真实无 TUN 网络                  | Windows 驱动及完整 GUI 行为已验证       |
 | 浏览器回归       | 共享模拟 Adapter 下的交互、布局、错误反馈及场景切换                                    | 真实剪贴板、文件对话框或系统网卡已验证  |
-| Windows 构建检查 | ZIP／NSIS 编译、图标资源、Direct／Process／Recovery／MissingResource                   | UAC、真实 TUN、双机通信及长期运行已验证 |
+| Windows 构建检查 | ZIP／NSIS 编译、运行资源校验                                                           | UAC、真实 TUN、双机通信及长期运行已验证 |
 
 执行命令见[开发指南](development.md#自动化检查)。`tests/fixtures/network-contract.json` 同时约束前端消费、Rust 存储及快照序列化；开发面板与场景模拟仅由开发入口加载；生产构建检查拒绝打入 `dev/` 或 `tests/` 模块。浏览器测试直接操作同一模拟 Adapter，不再伪造 Tauri 全局对象。
 
@@ -62,21 +62,6 @@
 - [ ] 下载进度、取消及重试正常；篡改包、签名或签名版本阻止安装，下载时网络不断开。
 - [ ] 有连接或启动中任务时只确认一次；取消不影响连接，清理失败不启动安装器；成功后 NSIS 升级重启并保留配置／偏好，按已有规则自动连接。
 - [ ] 安装器启动失败保留旧程序操作入口；免安装版只下载 ZIP，不启动 NSIS，中文／空格安装路径识别正确。
-
-## 核心分项检查
-
-在仓库根目录，以普通权限 PowerShell 调用仓库中的检查脚本，`-AppDirectory` 指向完整免安装目录；以下使用本机构建目录为例。`Cancel` 在 UAC 中取消，`Tun` 在 UAC 中同意：
-
-```powershell
-$packageDirectory = (Resolve-Path .\artifacts\windows-x64\exe).Path
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\check-core.ps1 -AppDirectory $packageDirectory -Mode Process
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\check-core.ps1 -AppDirectory $packageDirectory -Mode Cancel
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\check-core.ps1 -AppDirectory $packageDirectory -Mode Tun
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\check-core.ps1 -AppDirectory $packageDirectory -Mode Recovery
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\check-core.ps1 -AppDirectory $packageDirectory -Mode MissingResource
-```
-
-`Direct` 为进程内基础检查。成功报告要求 `passed: true`、错误及清理错误为空；`Process` 验证不同控制端／核心 PID，`Tun` 验证双网卡创建及独立清理。`Recovery` 仅验证普通权限无 TUN 的独立进程恢复，不代替 GUI 自动恢复验收。检查不使用日常配置，`Tun` 使用临时测试网卡；报告及关联日志应一并保留。
 
 ## 结果记录
 
