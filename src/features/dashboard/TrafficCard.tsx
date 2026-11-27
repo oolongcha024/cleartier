@@ -9,36 +9,32 @@ import { trafficChart } from './traffic-chart';
 export function TrafficCard({ network }: { network: Network }) {
   const { t } = useTranslation();
   const gradientId = useId();
-  const telemetry = useNetworkTraffic(network.id);
-  const { snapshot, freshness } = telemetry;
-  const running = network.coreState === 'running';
-  const stale = freshness === 'stale' || network.coreState === 'unknown';
-  const available = running && freshness === 'fresh';
-  const rate = (value: number | null) => {
-    const formatted = formatBytes(available ? (value ?? undefined) : undefined);
+  const {
+    snapshot,
+    freshness,
+    download: downloadRate,
+    upload: uploadRate,
+    points,
+  } = useNetworkTraffic(network.id);
+  const hasLiveTraffic =
+    network.coreState === 'running' &&
+    freshness === 'fresh' &&
+    downloadRate !== null &&
+    uploadRate !== null;
+  const rate = (value?: number) => {
+    const formatted = formatBytes(value);
     return { ...formatted, unit: formatted.unit ? `${formatted.unit}/s` : '' };
   };
-  const download = rate(telemetry.download),
-    upload = rate(telemetry.upload);
+  const download = rate(hasLiveTraffic ? downloadRate : undefined);
+  const upload = rate(hasLiveTraffic ? uploadRate : undefined);
   const totalDownload = formatBytes(snapshot ? Number(snapshot.downloadBytes) : undefined);
   const totalUpload = formatBytes(snapshot ? Number(snapshot.uploadBytes) : undefined);
-  const chart = trafficChart(telemetry.points);
-  const showHistory = running || stale;
-  const empty = stale
-    ? 'dashboard.dataStale'
-    : !running
-      ? 'dashboard.trafficOffline'
-      : 'dashboard.sampling';
+  const chart = hasLiveTraffic ? trafficChart(points) : null;
 
   return (
     <Card className="traffic-card">
       <div className="card-heading">
         <h2>{t('dashboard.traffic')}</h2>
-        {stale && (
-          <span className="data-status" role="status">
-            {t('dashboard.dataStale')}
-          </span>
-        )}
         {snapshot?.incomplete && (
           <Hint label={t('dashboard.incompleteHint')}>
             <span className="data-status">{t('dashboard.incomplete')}</span>
@@ -90,10 +86,10 @@ export function TrafficCard({ network }: { network: Network }) {
             </dl>
           </div>
         </div>
-        <div className="traffic-trend">
+        <div className={chart ? 'traffic-trend' : 'traffic-trend traffic-trend--empty'}>
           <div className="traffic-trend-heading">
             <span className="chart-unit" aria-hidden="true">
-              {chart.axis.unit}
+              {chart?.axis.unit}
             </span>
             <span className="trend-period">{t('dashboard.lastMinute')}</span>
             <div className="chart-legend">
@@ -107,34 +103,51 @@ export function TrafficCard({ network }: { network: Network }) {
               </span>
             </div>
           </div>
-          <div className={`traffic-chart ${available ? '' : 'traffic-chart--offline'}`}>
+          <div className="traffic-chart">
             <div className="chart-scale" aria-hidden="true">
-              {chart.axis.ticks.map((tick, index) => (
+              {chart?.axis.ticks.map((tick, index) => (
                 <span key={index}>{tick}</span>
               ))}
             </div>
             <svg
               viewBox="0 0 600 144"
               preserveAspectRatio="none"
-              role="img"
-              aria-label={t('dashboard.chartLabel', {
-                name: network.alias,
-                upload: `${upload.value} ${upload.unit}`,
-                download: `${download.value} ${download.unit}`,
-              })}
+              role={chart ? 'img' : undefined}
+              aria-hidden={chart ? undefined : true}
+              aria-label={
+                chart
+                  ? t('dashboard.chartLabel', {
+                      name: network.alias,
+                      upload: `${upload.value} ${upload.unit}`,
+                      download: `${download.value} ${download.unit}`,
+                    })
+                  : undefined
+              }
             >
-              <defs>
-                <linearGradient id={`${gradientId}-download`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--md-sys-color-primary)" stopOpacity=".18" />
-                  <stop offset="100%" stopColor="var(--md-sys-color-primary)" stopOpacity=".01" />
-                </linearGradient>
-                <linearGradient id={`${gradientId}-upload`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--md-sys-color-tertiary)" stopOpacity=".10" />
-                  <stop offset="100%" stopColor="var(--md-sys-color-tertiary)" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              {showHistory && (
+              {chart && (
                 <g aria-hidden="true">
+                  <defs>
+                    <linearGradient id={`${gradientId}-download`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--md-sys-color-primary)" stopOpacity=".18" />
+                      <stop
+                        offset="100%"
+                        stopColor="var(--md-sys-color-primary)"
+                        stopOpacity=".01"
+                      />
+                    </linearGradient>
+                    <linearGradient id={`${gradientId}-upload`} x1="0" y1="0" x2="0" y2="1">
+                      <stop
+                        offset="0%"
+                        stopColor="var(--md-sys-color-tertiary)"
+                        stopOpacity=".10"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor="var(--md-sys-color-tertiary)"
+                        stopOpacity="0"
+                      />
+                    </linearGradient>
+                  </defs>
                   {chart.areas.download.map((path, index) => (
                     <path
                       key={`download-${index}`}
@@ -150,7 +163,7 @@ export function TrafficCard({ network }: { network: Network }) {
               {[12, 74, 136].map((y) => (
                 <line key={y} x1="0" y1={y} x2="600" y2={y} className="chart-grid" />
               ))}
-              {showHistory && (
+              {chart && (
                 <>
                   {chart.download.map((path, index) => (
                     <path key={index} d={path} className="chart-line chart-line--download" />
@@ -161,9 +174,6 @@ export function TrafficCard({ network }: { network: Network }) {
                 </>
               )}
             </svg>
-            {(!available || telemetry.download === null) && (
-              <span className="chart-empty">{t(empty)}</span>
-            )}
           </div>
           <div className="chart-time" aria-hidden="true">
             <span>{t('dashboard.sixtyAgo')}</span>

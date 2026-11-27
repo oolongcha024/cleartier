@@ -361,9 +361,6 @@
   height: 100%;
   overflow: visible;
 }
-.traffic-chart--offline svg {
-  opacity: 0.45;
-}
 .chart-scale {
   position: absolute;
   top: 4px;
@@ -386,6 +383,9 @@
   stroke-width: 1;
   stroke-dasharray: 2 6;
   vector-effect: non-scaling-stroke;
+}
+.traffic-trend--empty .chart-grid {
+  stroke-opacity: 0.32;
 }
 .chart-line {
   fill: none;
@@ -410,18 +410,8 @@
   line-height: 16px;
   color: var(--md-sys-color-on-surface-variant);
 }
-.chart-empty {
-  position: absolute;
-  top: 50%;
-  left: calc(50% + var(--chart-gutter) / 2);
-  transform: translate(-50%, -50%);
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--md-sys-color-surface-container-lowest);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--md-sys-color-on-surface-variant);
-  white-space: nowrap;
+.traffic-trend--empty .chart-time {
+  visibility: hidden;
 }
 .devices-card {
   grid-column: 1 / -1;
