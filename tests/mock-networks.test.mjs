@@ -4,7 +4,7 @@ import { createMockNetworks } from '../dev/mock-networks.ts';
 import { createNetworkStore } from '../src/features/networks/network-store.ts';
 import { createNetworkConfig } from '../src/features/networks/defaults.ts';
 import { configurationDraft } from '../src/features/networks/configuration.ts';
-import { deferred } from './helpers/networks.mjs';
+import { deferred, idle } from './helpers/networks.mjs';
 
 test('development adapter supplies real-shaped snapshots and seeds telemetry through the shared module', async () => {
   const mock = createMockNetworks(async () => {});
@@ -32,6 +32,40 @@ test('development adapter supplies real-shaped snapshots and seeds telemetry thr
     fresh.networks.find(({ id }) => id === active.id).runningConfig.secret,
     originalSecret,
   );
+});
+test('development auto-connect runs once even when the store is recreated', async () => {
+  const mock = createMockNetworks(async () => {}, 'empty');
+  const id = 'automatic';
+  const document = await mock.storage.load();
+  await mock.storage.save(
+    {
+      ...document,
+      selectedId: id,
+      networks: [
+        {
+          id,
+          client: { alias: 'automatic', icon: 'hub', autoConnect: true },
+          config: createNetworkConfig(id, {
+            name: 'automatic',
+            secret: 'key',
+            servers: ['tcp://example.com:11010'],
+          }),
+        },
+      ],
+    },
+    document.revision,
+  );
+  const first = createNetworkStore(mock.runtime, mock);
+  await first.getState().initialize();
+  await idle(first);
+  assert.equal(first.getState().networks[0].coreState, 'running');
+  assert.equal((await first.getState().disconnect(id)).status, 'completed');
+
+  const reopened = createNetworkStore(mock.runtime, mock);
+  await reopened.getState().initialize();
+  await idle(reopened);
+  assert.equal(reopened.getState().networks[0].coreState, 'stopped');
+  assert.deepEqual(mock.control.operations, ['start', 'stop']);
 });
 test('mock restart changes only the target session and reports manual/automatic addresses', async () => {
   const mock = createMockNetworks(async () => {});

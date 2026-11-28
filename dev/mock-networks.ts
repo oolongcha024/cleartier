@@ -1,4 +1,5 @@
 import { networkSeeds, testingSeeds } from './scenarios/networks.ts';
+import { stoppedMockNetwork as stopped, withMockAutoConnect } from './mock-auto-connect.ts';
 import { createNetworkConfig } from '../src/features/networks/defaults.ts';
 import { createMemoryStorage, emptyDocument } from '../src/features/networks/persistence.ts';
 import {
@@ -6,7 +7,6 @@ import {
   type TelemetrySnapshot,
 } from '../src/features/networks/telemetry.ts';
 import type {
-  NetworkRuntime,
   RuntimeFrame,
   RuntimeSnapshot,
   RecoverySnapshot,
@@ -68,20 +68,6 @@ export function createMockNetworks(
   const document = emptyDocument();
   const epoch = 'mock-runtime';
   let sequence = 0;
-  const stopped = (id: string, revision = 0): RuntimeSnapshot => ({
-    id,
-    revision,
-    state: 'stopped',
-    runningConfig: null,
-    recoveryConfig: null,
-    recovery: null,
-    telemetry: null,
-    deviceName: '',
-    virtualIp: null,
-    peerCount: 0,
-    directPeerCount: 0,
-    error: null,
-  });
   for (const seed of seeds) {
     const config = createNetworkConfig(seed.id, {
       name: seed.name,
@@ -280,44 +266,6 @@ export function createMockNetworks(
     });
     return sample();
   };
-  const runtime: NetworkRuntime = {
-    snapshot: async () => {
-      control.reads++;
-      if (control.fail) throw { code: 'request_timeout' };
-      return sample();
-    },
-    start: (id, config) => start(id, config, false),
-    restart: (id, config) => start(id, config, true),
-    stop: async (id) => {
-      control.operations.push('stop');
-      control.recovery = null;
-      generations.set(id, (generations.get(id) ?? 0) + 1);
-      const before = states.get(id);
-      states.set(id, {
-        ...(before ?? stopped(id)),
-        state: 'stopping',
-        revision: (before?.revision ?? 0) + 1,
-      });
-      await delay();
-      if (disposed) throw { code: 'operation_cancelled' };
-      candidates.delete(id);
-      const current = states.get(id);
-      states.set(id, {
-        ...stopped(id, (current?.revision ?? 0) + 1),
-        telemetry: current?.telemetry ?? null,
-      });
-      return sample();
-    },
-    confirmQuiescent: async (id) => {
-      control.operations.push('release');
-      if (
-        candidates.has(id) ||
-        (states.has(id) && !['stopped', 'failed'].includes(states.get(id)!.state))
-      )
-        throw { code: 'instance_running' };
-      return sample();
-    },
-  };
   const memory = createMemoryStorage(document);
   const storage = {
     ...memory,
@@ -326,6 +274,47 @@ export function createMockNetworks(
       return memory.save(...args);
     },
   };
+  const runtime = withMockAutoConnect(
+    {
+      snapshot: async () => {
+        control.reads++;
+        if (control.fail) throw { code: 'request_timeout' };
+        return sample();
+      },
+      start: (id, config) => start(id, config, false),
+      restart: (id, config) => start(id, config, true),
+      stop: async (id) => {
+        control.operations.push('stop');
+        control.recovery = null;
+        generations.set(id, (generations.get(id) ?? 0) + 1);
+        const before = states.get(id);
+        states.set(id, {
+          ...(before ?? stopped(id)),
+          state: 'stopping',
+          revision: (before?.revision ?? 0) + 1,
+        });
+        await delay();
+        if (disposed) throw { code: 'operation_cancelled' };
+        candidates.delete(id);
+        const current = states.get(id);
+        states.set(id, {
+          ...stopped(id, (current?.revision ?? 0) + 1),
+          telemetry: current?.telemetry ?? null,
+        });
+        return sample();
+      },
+      confirmQuiescent: async (id) => {
+        control.operations.push('release');
+        if (
+          candidates.has(id) ||
+          (states.has(id) && !['stopped', 'failed'].includes(states.get(id)!.state))
+        )
+          throw { code: 'instance_running' };
+        return sample();
+      },
+    },
+    storage,
+  );
   return {
     runtime,
     storage,

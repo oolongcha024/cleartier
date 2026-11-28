@@ -30,10 +30,15 @@ export interface RuntimeFrame {
   error: RuntimeFailure | null;
   networks: RuntimeSnapshot[];
 }
+export type AutoConnectStatus = 'idle' | 'connecting' | 'cancelled';
+export interface RuntimeObservation extends RuntimeFrame {
+  autoConnect: AutoConnectStatus;
+}
 // Every adapter reports observations using the same lifecycle contract.
 // Successful commands acknowledge readiness/cleanup, never mere acceptance.
 export interface NetworkRuntime {
-  snapshot(): Promise<RuntimeFrame>;
+  snapshot(): Promise<RuntimeObservation>;
+  dismissAutoConnectNotice(): Promise<void>;
   start(id: string, config: NetworkConfig): Promise<RuntimeFrame>;
   stop(id: string): Promise<RuntimeFrame>;
   restart(id: string, config: NetworkConfig): Promise<RuntimeFrame>;

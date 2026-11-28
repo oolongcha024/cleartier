@@ -6,6 +6,7 @@ import { serverSummary } from './configuration';
 import { ConfigurationCompatibility, useCompatibility } from './ConfigurationCompatibility';
 import { transferError, type ConfigurationPreview } from './official-configuration';
 import { useNetworkStore } from './store';
+import { useWindowProtection } from '../desktop/window-state';
 
 function ImportPreview({ preview, close }: { preview: ConfigurationPreview; close: () => void }) {
   const { t } = useTranslation();
@@ -147,6 +148,7 @@ export function useConfigurationImport() {
   const notify = useSnackbar();
   const [preview, setPreview] = useState<ConfigurationPreview | null>(null);
   const [picking, setPicking] = useState(false);
+  useWindowProtection(Boolean(preview) || picking);
   const openImport = async () => {
     if (picking) return;
     setPicking(true);

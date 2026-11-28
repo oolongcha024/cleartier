@@ -56,6 +56,10 @@ export type DesktopUpdate = Pick<
   DesktopPreferences,
   'closeBehavior' | 'launchAtLogin' | 'autoRecover'
 >;
+export interface DesktopWindowState {
+  route: string;
+  protected: boolean;
+}
 export interface DiagnosticReport {
   generatedAt: number;
   appVersion: string;
@@ -103,6 +107,7 @@ export interface Platform {
     exit(): Promise<void>;
     readDiagnostics(): Promise<DiagnosticReport>;
     openLogs(): Promise<void>;
+    reportWindow?(state: DesktopWindowState): Promise<void>;
   };
   officialConfiguration: OfficialConfiguration;
   readJoinParameters(id: string, config: NetworkConfig): Promise<JoinParameters>;

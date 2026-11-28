@@ -1,9 +1,12 @@
 //! Desktop lifecycle stays in Rust: hidden windows do not own timers or recovery.
+pub(crate) mod auto_connect;
 pub(crate) mod diagnostics;
 pub(crate) mod lifecycle;
 pub(crate) mod preferences;
 mod startup;
+pub(crate) mod window;
 pub use lifecycle::{event, second_instance};
+use window::show;
 
 use cleartier_config::{DesktopPreferences, PreferencesRepository};
 use serde::Serialize;
@@ -28,6 +31,9 @@ pub struct Desktop {
     pending: Mutex<Option<Request>>,
     sequence: AtomicU64,
     tray_available: AtomicBool,
+    window: Mutex<window::MainWindow>,
+    auto_connect: Mutex<auto_connect::Status>,
+    confirming_exit: AtomicBool,
     quitting: AtomicBool,
     exit_ready: AtomicBool,
     exit_error: RwLock<Option<&'static str>>,
@@ -45,6 +51,8 @@ impl Desktop {
         }
         let mut pending = self.pending.lock().unwrap();
         if pending.as_ref().is_some_and(|request| request.kind == kind) {
+            drop(pending);
+            show(app);
             return;
         }
         *pending = Some(Request {
@@ -54,13 +62,6 @@ impl Desktop {
         drop(pending);
         show(app);
         self.notify(app);
-    }
-}
-pub(super) fn show(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
     }
 }
 
@@ -83,6 +84,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         pending: Mutex::new(None),
         sequence: AtomicU64::new(0),
         tray_available: AtomicBool::new(false),
+        window: Mutex::default(),
+        auto_connect: Mutex::default(),
+        confirming_exit: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
         exit_ready: AtomicBool::new(false),
         exit_error: RwLock::new(None),
@@ -92,9 +96,6 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         lifecycle::shutdown(&handle);
         return Ok(());
     }
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_title(&app.package_info().name);
-    }
     // Tray failure must not make the only window disappear without a way back.
     let tray_available = lifecycle::create_tray(app).is_ok();
     app.state::<Desktop>()
@@ -103,6 +104,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if !tray_available || !std::env::args_os().any(|arg| arg == "--background") {
         show(&handle);
     }
+    tauri::async_runtime::spawn(auto_connect::run(handle.clone()));
     tauri::async_runtime::spawn(async move {
         let manager = handle.state::<cleartier_core::connections::NetworkManager>();
         manager.set_recovery_enabled(recover).await;

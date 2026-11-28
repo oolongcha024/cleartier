@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
 import { telemetry, useNetworkStore } from './store';
 import { watchWindowVisibility } from '../../platform/window-visibility';
+import { useWindowProtection } from '../desktop/window-state';
 
 // Mounted once by the application. Layout and route lifetimes own no sampling.
 export function NetworkLifecycle() {
   const initialize = useNetworkStore((state) => state.initialize);
   const refresh = useNetworkStore((state) => state.refreshRuntime);
+  const writing = useNetworkStore((state) => state.writing);
+  useWindowProtection(writing);
   useEffect(() => {
     void initialize();
     const stopVisibility = watchWindowVisibility((visible) => {

@@ -82,17 +82,35 @@ pub(super) fn admit(state: &mut State, operation: &Operation, background: bool) 
 }
 impl<B: Backend> NetworkManager<B> {
     pub async fn operate(&self, operation: Operation) -> Result<RuntimeFrame> {
+        self.operate_with_priority(operation, false).await
+    }
+
+    pub async fn start_at_launch(&self, id: Uuid, config: ConnectionConfig) -> Result<()> {
+        self.operate_with_priority(Operation::Start { id, config }, true)
+            .await
+            .map(|_| ())
+    }
+
+    async fn operate_with_priority(
+        &self,
+        operation: Operation,
+        at_launch: bool,
+    ) -> Result<RuntimeFrame> {
         // Preflight never disturbs a healthy instance or its recovery intent.
-        if let Some(config) = operation.config() {
-            if let Err(error) = crate::configuration::for_connection(operation.id(), config) {
-                let mut state = self.inner.state.lock().await;
+        let preflight = operation
+            .config()
+            .map(|config| crate::configuration::for_connection(operation.id(), config));
+        let ticket = {
+            let mut state = self.inner.state.lock().await;
+            // An explicit action during the launch pass owns the intent for this profile.
+            if at_launch && state.generations.contains_key(&operation.id()) {
+                return Ok(frame(&state));
+            }
+            if let Some(Err(error)) = preflight {
                 state.errors.insert(operation.id(), error.clone());
                 publish(&mut state);
                 return Err(error);
             }
-        }
-        let ticket = {
-            let mut state = self.inner.state.lock().await;
             if state.lease.is_none() {
                 state.lease = Some(self.lease()?);
             }

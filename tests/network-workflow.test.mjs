@@ -3,7 +3,7 @@ import test from 'node:test';
 import { configurationDraft, hasPendingConfig } from '../src/features/networks/configuration.ts';
 import { createNetworkStore, newNetworkDraft } from '../src/features/networks/network-store.ts';
 import { documentFromNetworks, emptyDocument } from '../src/features/networks/persistence.ts';
-import { fixture, profile, deferred, idle } from './helpers/networks.mjs';
+import { fixture, profile, deferred, idle, scriptedRuntime } from './helpers/networks.mjs';
 const status = async (task, expected = 'completed') => assert.equal((await task).status, expected);
 
 // Test the workflow Interface with genuinely asynchronous storage/runtime adapters.
@@ -243,10 +243,66 @@ test('startup queue stops after cancelled authorization and never connects manua
   await idle(f.store);
   assert.equal(f.calls.length, 1);
   assert.equal(f.store.getState().autoConnectCancelled, true);
+  assert.equal(f.get(profiles[0].id).connectionError.code, 'elevation_cancelled');
   await f.store.getState().reload();
   assert.equal(f.calls.length, 1);
   f.control.before = null;
   await status(f.store.getState().connect(profiles[1].id));
+});
+test('simulated startup connects in order and skips a queued network after a manual stop', async () => {
+  const profiles = [profile('first'), profile('second'), profile('third')];
+  for (const network of profiles) network.autoConnect = true;
+  const [first, second, third] = profiles;
+  const f = fixture(profiles);
+  const entered = deferred();
+  const release = deferred();
+  f.control.before = async ({ action, id }) => {
+    if (action === 'start' && id === first.id) {
+      entered.resolve();
+      await release.promise;
+    }
+  };
+  await status(f.store.getState().initialize());
+  await entered.promise;
+  assert.equal(f.store.getState().autoConnecting, true);
+  await status(f.store.getState().disconnect(second.id));
+  release.resolve();
+  await idle(f.store);
+  assert.deepEqual(
+    f.calls.map(({ action, id }) => [action, id]),
+    [
+      ['start', first.id],
+      ['stop', second.id],
+      ['start', third.id],
+    ],
+  );
+  assert.equal(f.get(second.id).coreState, 'stopped');
+  assert.equal(f.get(third.id).coreState, 'running');
+});
+test('recreated native views read the launch result without replaying automatic connections', async () => {
+  const network = profile('automatic');
+  network.autoConnect = true;
+  const { storage } = fixture([network]);
+  const native = scriptedRuntime();
+  let autoConnect = 'cancelled';
+  const runtime = {
+    ...native.runtime,
+    snapshot: async () => ({ ...(await native.runtime.snapshot()), autoConnect }),
+    dismissAutoConnectNotice: async () => {
+      autoConnect = 'idle';
+    },
+  };
+  const open = async () => {
+    const store = createNetworkStore(runtime, { storage });
+    await status(store.getState().initialize());
+    return store.getState();
+  };
+  assert.equal((await open()).autoConnectCancelled, true);
+  const reopened = await open();
+  assert.equal(reopened.autoConnectCancelled, true);
+  reopened.dismissAutoConnectNotice();
+  assert.equal((await open()).autoConnectCancelled, false);
+  assert.deepEqual(native.calls, []);
 });
 test('recovery parameters remain separate from saved edits and actual running configuration', async () => {
   const f = fixture();
@@ -336,7 +392,7 @@ test('independent workspace instances never share runtime or durable state', asy
   assert.equal(b.calls.length, 0);
 });
 
-test('cold native cache waits for the first authoritative observation before startup auto-connect', async () => {
+test('simulated startup waits for the first ready runtime observation', async () => {
   const network = profile('startup');
   network.autoConnect = true;
   const f = fixture([network]);

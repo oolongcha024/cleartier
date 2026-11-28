@@ -9,6 +9,7 @@ export type {
 export const readDesktop = () => platform.desktop.read();
 export const updateDesktop = (update: DesktopUpdate) => platform.desktop.update(update);
 export const watchDesktop = (refresh: () => void) => platform.desktop.watch(refresh);
+export const windowStateReporter = () => platform.desktop.reportWindow;
 export const respondDesktop = (requestId: number, choice: 'cancel' | 'background' | 'exit') =>
   platform.desktop.respond(requestId, choice);
 export const exitDesktop = () => platform.desktop.exit();

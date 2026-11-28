@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 import { Button, Dialog, Icon } from '../../components/ui';
-import { respondDesktop } from '../../platform/desktop';
+import { respondDesktop, windowStateReporter } from '../../platform/desktop';
 import { subscribeDesktop, useDesktopStore } from './desktop-store';
+import { useWindowReporter } from './window-state';
 
 export function DesktopLifecycle() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const status = useDesktopStore((state) => state.status);
   const refresh = useDesktopStore((state) => state.refresh);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  useWindowReporter(pathname, windowStateReporter());
   useEffect(subscribeDesktop, []);
   const request = status?.pending;
   useEffect(() => {

@@ -1,4 +1,25 @@
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { DesktopWindowState } from './contracts';
+
+let reportDocument: Promise<number> | undefined;
+let reportRevision = 0;
+
+export async function reportNativeWindow(state: DesktopWindowState): Promise<void> {
+  const epoch = (window as Window & { __CLEARTIER_WINDOW_EPOCH__?: number })
+    .__CLEARTIER_WINDOW_EPOCH__;
+  if (epoch === undefined) return;
+
+  const revision = ++reportRevision;
+  // Each document reads its generation once. Reports already in flight keep
+  // their generation even if native navigation starts another document.
+  reportDocument ??= invoke<number>('desktop_window_document', { epoch }).catch((error) => {
+    reportDocument = undefined;
+    throw error;
+  });
+  const document = await reportDocument;
+  await invoke('desktop_window_report', { report: { ...state, epoch, document, revision } });
+}
 
 // Desktop blur alone does not mean hidden. Query native visibility and minimized
 // state on window events. Document visibility remains a native failure fallback.

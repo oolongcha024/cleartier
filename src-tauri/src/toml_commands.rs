@@ -1,5 +1,6 @@
 //! File access is restricted to paths chosen through the native dialog in this
 //! ordinary-user process. The WebView never supplies an arbitrary write path.
+use crate::desktop::window::protect_operation;
 use cleartier_config::ConnectionConfig;
 use cleartier_core::configuration::{self, Preview};
 use std::io::{Read, Write};
@@ -11,7 +12,9 @@ pub async fn toml_import(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<Preview>, &'static str> {
+    let protection = protect_operation(&app).map_err(|_| "io")?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _protection = protection;
         let Some(file) = app
             .dialog()
             .file()
@@ -55,7 +58,9 @@ pub async fn toml_export(
     id: Uuid,
     config: ConnectionConfig,
 ) -> Result<bool, &'static str> {
+    let protection = protect_operation(&app).map_err(|_| "io")?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _protection = protection;
         let text = configuration::export(id, &config).map_err(|_| "invalid")?;
         let Some(file) = app
             .dialog()

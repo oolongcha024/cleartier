@@ -67,6 +67,7 @@ pub async fn desktop_status(app: tauri::AppHandle) -> Status {
 #[tauri::command]
 pub async fn desktop_update(app: tauri::AppHandle, update: Update) -> Result<Status, &'static str> {
     let desktop = app.state::<Desktop>();
+    let _protection = window::protect_operation(&app)?;
     let _mutation = desktop.mutation.lock().await;
     if desktop.quitting.load(Ordering::SeqCst) {
         return Err("quitting");

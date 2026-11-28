@@ -13,7 +13,8 @@ test('the shared Rust serialization contract is consumed through the workflow In
     throw new Error('No runtime operation expected');
   };
   const runtime = {
-    snapshot: async () => structuredClone(contract.runtimeFrame),
+    snapshot: async () => ({ ...structuredClone(contract.runtimeFrame), autoConnect: 'idle' }),
+    dismissAutoConnectNotice: unexpected,
     start: unexpected,
     stop: unexpected,
     restart: unexpected,

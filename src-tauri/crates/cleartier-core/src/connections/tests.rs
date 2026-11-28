@@ -115,6 +115,35 @@ impl Backend for Fake {
 }
 
 #[tokio::test]
+async fn launch_connect_skips_a_network_the_user_already_stopped() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let manager = NetworkManager::new(fake.clone(), root.path().join("lease"));
+    let manually_stopped = Uuid::new_v4();
+    manager
+        .operate(Operation::Stop {
+            id: manually_stopped,
+        })
+        .await
+        .unwrap();
+
+    manager
+        .start_at_launch(manually_stopped, parameters("manual"))
+        .await
+        .unwrap();
+    let automatic = Uuid::new_v4();
+    manager
+        .start_at_launch(automatic, parameters("auto"))
+        .await
+        .unwrap();
+
+    let script = fake.0.lock().unwrap();
+    assert_eq!(script.tomls.len(), 1);
+    assert!(script.snapshots.contains_key(&automatic));
+    assert_eq!(script.background_starts, 0);
+}
+
+#[tokio::test]
 async fn update_cleanup_requires_confirmation_and_reopens_only_after_confirmed_cleanup() {
     let root = tempfile::tempdir().unwrap();
     let fake = Fake::default();

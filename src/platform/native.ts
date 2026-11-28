@@ -3,9 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import type { Platform, UpdateSnapshot } from './contracts.ts';
-import { watchNativeWindowVisibility } from './native-window.ts';
+import { reportNativeWindow, watchNativeWindowVisibility } from './native-window.ts';
 import type { ConfigurationDocument, ConfigurationStorage } from '../features/networks/persistence';
-import type { NetworkRuntime, RuntimeFrame } from '../features/networks/runtime';
+import type {
+  NetworkRuntime,
+  RuntimeFrame,
+  RuntimeObservation,
+} from '../features/networks/runtime';
 
 const desktopConfigurationStorage: ConfigurationStorage = {
   load: () => invoke<ConfigurationDocument>('config_load'),
@@ -18,7 +22,8 @@ const operation = (action: string, id: string, config?: Parameters<NetworkRuntim
     operation: { action, id, ...(config ? { config } : {}) },
   });
 const desktopNetworkRuntime: NetworkRuntime = {
-  snapshot: () => invoke<RuntimeFrame>('network_snapshot'),
+  dismissAutoConnectNotice: () => invoke('dismiss_auto_connect_notice'),
+  snapshot: () => invoke<RuntimeObservation>('network_snapshot'),
   start: (id, config) => operation('start', id, config),
   restart: (id, config) => operation('restart', id, config),
   stop: (id) => operation('stop', id),
@@ -59,6 +64,7 @@ export const nativePlatform: Platform = {
     exit: () => invoke('desktop_exit'),
     readDiagnostics: () => invoke('diagnostics_read'),
     openLogs: () => invoke('logs_open'),
+    reportWindow: reportNativeWindow,
   },
   officialConfiguration: {
     pick: () => invoke('toml_import'),

@@ -70,8 +70,8 @@ export interface NetworkStore {
   importConfiguration(id: string, config: NetworkConfig, alias: string): Promise<TaskResult>;
 }
 
-// One workflow owns durable mutations AND runtime intentions. Its internal
-// reservations are acquired before yielding, including while writes are queued.
+// This workflow owns durable mutations and user-initiated runtime operations.
+// Reservations are acquired before yielding, including while writes are queued.
 export function createNetworkStore(
   runtime: NetworkRuntime,
   options: {
@@ -85,18 +85,15 @@ export function createNetworkStore(
     let queue = Promise.resolve();
     let queuedWrites = 0;
     let initialization: Promise<TaskResult> | undefined;
-    let initialized = false,
-      loading = false,
-      autoStarted = false,
-      startupPending = false,
-      runtimeReady = false;
+    let initialized = false;
+    let loading = false;
+    let autoConnectNoticeDismissed = false;
     let refreshing: Promise<TaskResult> | undefined;
     let epoch = '';
     const retiredEpochs = new Set<string>();
     const revisions = new Map<string, number>();
     const generations = new Map<string, number>();
     const active = new Set<string>();
-    const manuallyChanged = new Set<string>();
     const localErrors = new Map<string, { code: string }>();
     const update = (id: string, change: (network: Network) => Network) =>
       set((state) => {
@@ -130,11 +127,9 @@ export function createNetworkStore(
         revisions.clear();
       }
       if (frame.health !== 'ready') {
-        runtimeReady = false;
         unavailable(frame.error, generation, target);
         return;
       }
-      runtimeReady = true;
       // An externally removed durable profile must remain stoppable. Runtime facts
       // never become a new durable record merely because they were observed.
       for (const snapshot of frame.networks) {
@@ -206,14 +201,19 @@ export function createNetworkStore(
       const generation = new Map(generations);
       try {
         const frame = await runtime.snapshot();
+        if (!retiredEpochs.has(frame.epoch)) {
+          const autoConnecting = frame.autoConnect === 'connecting';
+          const autoConnectCancelled =
+            frame.autoConnect === 'cancelled' && !autoConnectNoticeDismissed;
+          if (
+            get().autoConnecting !== autoConnecting ||
+            get().autoConnectCancelled !== autoConnectCancelled
+          )
+            set({ autoConnecting, autoConnectCancelled });
+        }
         receive(frame, generation, target);
-        if (runtimeReady && startupPending && !loading)
-          queueMicrotask(() => {
-            void autoConnect();
-          });
         return { status: frame.health === 'ready' ? 'completed' : 'runtime-error' };
       } catch (error) {
-        runtimeReady = false;
         unavailable(error, generation, target);
         return { status: 'runtime-error' };
       }
@@ -339,9 +339,7 @@ export function createNetworkStore(
     const transition = async (
       id: string,
       action: 'start' | 'stop' | 'restart',
-      automatic = false,
     ): Promise<TaskResult> => {
-      if (!automatic) manuallyChanged.add(id);
       const rejected = reserve(
         id,
         action === 'stop' ? 'disconnecting' : action === 'start' ? 'connecting' : 'reconnecting',
@@ -363,39 +361,7 @@ export function createNetworkStore(
         release(id);
       }
     };
-    const autoConnect = async () => {
-      if (autoStarted || !runtimeReady) return;
-      autoStarted = true;
-      startupPending = false;
-      set({ autoConnecting: true, autoConnectCancelled: false });
-      try {
-        const ids = get()
-          .networks.filter((network) => network.persisted && network.autoConnect)
-          .map((network) => network.id);
-        for (const id of ids) {
-          const network = get().networks.find((item) => item.id === id);
-          if (
-            !network?.autoConnect ||
-            manuallyChanged.has(id) ||
-            sessionConfig(network) ||
-            !['stopped', 'failed'].includes(network.coreState)
-          )
-            continue;
-          const result = await transition(id, 'start', true);
-          if (
-            !completed(result) &&
-            get().networks.find((item) => item.id === id)?.connectionError?.code ===
-              'elevation_cancelled'
-          ) {
-            set({ autoConnectCancelled: true });
-            break;
-          }
-        }
-      } finally {
-        set({ autoConnecting: false });
-      }
-    };
-    const load = async (restore: boolean, startup: boolean): Promise<TaskResult> => {
+    const load = async (restore: boolean): Promise<TaskResult> => {
       if (loading || active.size || queuedWrites) return { status: 'busy' };
       loading = true;
       set({ phase: 'loading', storageError: null });
@@ -434,7 +400,6 @@ export function createNetworkStore(
           ? next.selectedId
           : (networks[0]?.id ?? '');
         set({ networks, selectedId });
-        if (startup) startupPending = true;
         await readRuntime();
         set({ phase: 'ready' });
       } catch (error) {
@@ -443,7 +408,6 @@ export function createNetworkStore(
       } finally {
         loading = false;
       }
-      if (startup) void autoConnect();
       return { status: 'completed' };
     };
     const save = async (
@@ -543,20 +507,27 @@ export function createNetworkStore(
             status: get().phase === 'ready' ? 'completed' : 'storage-error',
           });
         initialized = true;
-        initialization = load(false, true).finally(() => {
+        initialization = load(false).finally(() => {
           initialization = undefined;
         });
         return initialization;
       },
-      reload: () => load(false, false),
-      restore: () => load(true, false),
+      reload: () => load(false),
+      restore: () => load(true),
       refreshRuntime: () => {
         refreshing ??= readRuntime().finally(() => {
           refreshing = undefined;
         });
         return refreshing;
       },
-      dismissAutoConnectNotice: () => set({ autoConnectCancelled: false }),
+      dismissAutoConnectNotice: () => {
+        autoConnectNoticeDismissed = true;
+        set({ autoConnectCancelled: false });
+        void runtime.dismissAutoConnectNotice().catch(() => {
+          autoConnectNoticeDismissed = false;
+          void get().refreshRuntime();
+        });
+      },
       clearStorageError: () => set({ storageError: null }),
       selectNetwork: (id) =>
         get().phase !== 'ready'

@@ -1,5 +1,6 @@
 import { createNetworkStore, newNetworkDraft } from '../../src/features/networks/network-store.ts';
 import { documentFromNetworks, emptyDocument } from '../../src/features/networks/persistence.ts';
+import { stoppedMockNetwork, withMockAutoConnect } from '../../dev/mock-auto-connect.ts';
 
 export function deferred() {
   let resolve, reject;
@@ -26,21 +27,9 @@ export function scriptedRuntime(initial = []) {
       health: control.health,
       error: null,
       networks: snapshots,
+      autoConnect: 'idle',
     });
-  const stopped = (id) => ({
-    id,
-    revision: ++revision,
-    state: 'stopped',
-    runningConfig: null,
-    recoveryConfig: null,
-    deviceName: '',
-    virtualIp: null,
-    peerCount: 0,
-    directPeerCount: 0,
-    recovery: null,
-    telemetry: null,
-    error: null,
-  });
+  const stopped = (id) => stoppedMockNetwork(id, ++revision);
   const put = (value) => {
     snapshots = snapshots.filter((item) => item.id !== value.id);
     snapshots.push({ ...stopped(value.id), ...structuredClone(value), revision: ++revision });
@@ -96,6 +85,7 @@ export function scriptedRuntime(initial = []) {
       if (control.failRead) throw control.failRead;
       return frame();
     },
+    dismissAutoConnectNotice: async () => {},
     start: (id, config) => operation('start', id, config),
     restart: (id, config) => operation('restart', id, config),
     stop: (id) => operation('stop', id),
@@ -128,10 +118,12 @@ export function fixture(profiles = [profile('office'), profile('game')], initial
       return structuredClone(document);
     },
   };
-  const makeStore = (options = {}) => createNetworkStore(native.runtime, { storage, ...options });
+  const runtime = withMockAutoConnect(native.runtime, storage);
+  const makeStore = (options = {}) => createNetworkStore(runtime, { storage, ...options });
   const store = makeStore();
   return {
     ...native,
+    runtime,
     disk,
     writes,
     storage,
@@ -147,6 +139,7 @@ export function fixture(profiles = [profile('office'), profile('game')], initial
 }
 export async function idle(store) {
   for (let i = 0; i < 100; i++) {
+    await store.getState().refreshRuntime();
     if (!store.getState().autoConnecting) return;
     await new Promise((resolve) => setImmediate(resolve));
   }

@@ -4,6 +4,7 @@ use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 pub(super) fn create_tray(app: &tauri::App) -> tauri::Result<()> {
     let name = &app.package_info().name;
@@ -70,14 +71,20 @@ fn request_close(app: &tauri::AppHandle) {
     {
         request_exit(app);
     } else if preferences.close_explained {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.hide();
+        if desktop.pending.lock().unwrap().is_none() {
+            let _ = window::hide(app);
         }
     } else {
         desktop.request(app, "close");
     }
 }
 fn request_exit(app: &tauri::AppHandle) {
+    let desktop = app.state::<Desktop>();
+    if desktop.quitting.load(Ordering::SeqCst)
+        || desktop.confirming_exit.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if app
@@ -85,11 +92,49 @@ fn request_exit(app: &tauri::AppHandle) {
             .has_active_networks()
             .await
         {
-            app.state::<Desktop>().request(&app, "exit");
+            let handle = app.clone();
+            if app
+                .run_on_main_thread(move || confirm_exit(&handle))
+                .is_ok()
+            {
+                return;
+            }
         } else {
             shutdown(&app);
         }
+        app.state::<Desktop>()
+            .confirming_exit
+            .store(false, Ordering::SeqCst);
     });
+}
+
+fn confirm_exit(app: &tauri::AppHandle) {
+    let desktop = app.state::<Desktop>();
+    if !desktop.quitting.load(Ordering::SeqCst) {
+        if window::is_unloaded(app) {
+            let handle = app.clone();
+            app.dialog()
+                .message("所有正在运行和等待恢复的网络都会断开。再次打开后，仅启用了自动连接的网络会尝试连接。")
+                .title("退出 ClearTier？")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "断开并退出".into(), "取消".into(),
+                ))
+                .show(move |confirmed| {
+                    if confirmed {
+                        shutdown(&handle);
+                    }
+                    handle
+                        .state::<Desktop>()
+                        .confirming_exit
+                        .store(false, Ordering::SeqCst);
+                    window::check_unload(&handle);
+                });
+            return;
+        }
+        desktop.request(app, "exit");
+    }
+    desktop.confirming_exit.store(false, Ordering::SeqCst);
 }
 
 pub(super) fn shutdown(app: &tauri::AppHandle) {
@@ -169,6 +214,28 @@ pub(crate) async fn resume_after_update(app: &tauri::AppHandle) {
     desktop.notify(app);
 }
 
+fn hide_after_confirmation(app: &tauri::AppHandle, request_id: u64) -> Result<(), &'static str> {
+    let desktop = app.state::<Desktop>();
+    if desktop.quitting.load(Ordering::SeqCst)
+        || !desktop
+            .pending
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|request| request.id == request_id)
+    {
+        return Err("stale");
+    }
+    window::hide(app)?;
+    desktop
+        .pending
+        .lock()
+        .unwrap()
+        .take_if(|request| request.id == request_id);
+    desktop.notify(app);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn desktop_exit(app: tauri::AppHandle) {
     request_exit(&app);
@@ -202,11 +269,13 @@ pub async fn desktop_respond(
                 .save(&preferences)
                 .map_err(|_| "preferences")?;
             *desktop.preferences.write().unwrap() = preferences;
-            *desktop.pending.lock().unwrap() = None;
-            if let Some(window) = app.get_webview_window("main") {
-                window.hide().map_err(|_| "window")?;
-            }
-            desktop.notify(&app);
+            let (send, receive) = tokio::sync::oneshot::channel();
+            let handle = app.clone();
+            app.run_on_main_thread(move || {
+                let _ = send.send(hide_after_confirmation(&handle, request_id));
+            })
+            .map_err(|_| "window")?;
+            receive.await.map_err(|_| "window")??;
         }
         ("close", "exit") => {
             *desktop.pending.lock().unwrap() = None;
@@ -224,14 +293,20 @@ pub fn event(app: &tauri::AppHandle, event: tauri::RunEvent) {
             label,
             event: tauri::WindowEvent::CloseRequested { api, .. },
             ..
-        } if label == "main" => {
+        } if label == window::LABEL => {
             api.prevent_close();
             request_close(app);
         }
-        tauri::RunEvent::ExitRequested { api, .. } => {
-            if !app.state::<Desktop>().exit_ready.load(Ordering::SeqCst) {
+        tauri::RunEvent::WindowEvent { label, event, .. } if label == window::LABEL => {
+            window::on_window_event(app, event)
+        }
+        tauri::RunEvent::ExitRequested { code, api, .. } => {
+            let desktop = app.state::<Desktop>();
+            if !desktop.exit_ready.load(Ordering::SeqCst) {
                 api.prevent_exit();
-                request_exit(app);
+                if !window::is_tray_exit_request(app, code) {
+                    request_exit(app);
+                }
             }
         }
         tauri::RunEvent::Exit => {

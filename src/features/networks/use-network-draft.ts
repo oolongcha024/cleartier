@@ -14,6 +14,7 @@ import {
 import { isBusy, type Network } from './model';
 import { completed, type SaveMode } from './network-store';
 import { useNetworkStore } from './store';
+import { useWindowProtection } from '../desktop/window-state';
 
 // The draft survives failed disk writes. Closing and acknowledging success only
 // happen after the configuration repository has accepted the write.
@@ -54,6 +55,7 @@ export function useNetworkDraft(
     draft.alias !== network.alias ||
     draft.icon !== network.icon ||
     !configsEqual(draftConfig(draft, network.savedConfig), network.savedConfig);
+  useWindowProtection(changed || saving);
   const update = <Field extends keyof NetworkDraft>(field: Field, value: NetworkDraft[Field]) => {
     setDraft((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
