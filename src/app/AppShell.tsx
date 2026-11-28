@@ -111,22 +111,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}>
-          <header className="page-header">
-            <h1 key={currentPage} className="page-title">
-              {t(`nav.${currentPage}`)}
-            </h1>
-            <div className="header-actions">
-              <IconButton
-                icon={dark ? 'light_mode' : 'dark_mode'}
-                label={t('app.theme')}
-                onClick={toggleTheme}
-              />
+          <div className="main-content-inner">
+            <header className="page-header">
+              <h1 key={currentPage} className="page-title">
+                {t(`nav.${currentPage}`)}
+              </h1>
+              <div className="header-actions">
+                <IconButton
+                  icon={dark ? 'light_mode' : 'dark_mode'}
+                  label={t('app.theme')}
+                  onClick={toggleTheme}
+                />
+              </div>
+            </header>
+            <ConfigurationNotice />
+            <ConnectionNotice />
+            <div key={pathname} className="page-view">
+              {children}
             </div>
-          </header>
-          <ConfigurationNotice />
-          <ConnectionNotice />
-          <div key={pathname} className="page-view">
-            {children}
           </div>
         </main>
       </div>

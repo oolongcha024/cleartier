@@ -204,16 +204,18 @@
 }
 
 .main-content {
-  container: workspace / inline-size;
   min-width: 0;
   min-height: 0;
   width: 100%;
-  max-width: 1536px;
-  padding: 28px clamp(24px, 2.5vw, 48px) 20px;
-  margin-inline: auto;
   overflow-y: auto;
   scrollbar-gutter: stable;
   outline: none;
+}
+.main-content-inner {
+  container: workspace / inline-size;
+  max-width: 1536px;
+  padding: 28px clamp(24px, 2.5vw, 48px) 20px;
+  margin-inline: auto;
 }
 .page-header {
   display: flex;
