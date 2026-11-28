@@ -3,7 +3,7 @@ import type { Plugin } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url)).replaceAll('\\', '/');
 
-/** Fail release builds if any development module survives tree shaking. */
+/** Fail production builds if any development module survives tree shaking. */
 export function productionGuard(): Plugin {
   return {
     name: 'cleartier-production-guard',

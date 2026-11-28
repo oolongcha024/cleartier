@@ -215,11 +215,12 @@ test('published tags prevent duplicate and out-of-order releases in the same rel
   assert.equal(changeProjectVersion(root, 'set', ['0.2.2-alpha.1']).version, '0.2.2-alpha.1');
 });
 
-test('maintenance release lines advance independently', (t) => {
+test('maintenance releases ignore other release lines and unsupported tags', (t) => {
   const root = fixture(t);
   git(root, 'tag', 'v0.2.0');
   git(root, 'tag', 'v1.0.0');
   git(root, 'tag', 'unrelated-tag');
+  git(root, 'tag', 'v0.1.9-nightly.1');
   assert.equal(changeProjectVersion(root, 'start', ['patch']).version, '0.1.1-alpha.1');
 });
 

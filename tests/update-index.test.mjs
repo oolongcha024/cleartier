@@ -89,6 +89,10 @@ test('an RC-only repository has an empty stable channel; stable promotion update
 
 test('drafts, unpublished, mismatched channels, noncanonical versions and incomplete packages are excluded', async (t) => {
   const invalid = [
+    release('13.0.0-rc.1.extra'),
+    release('12.0.0-beta.0'),
+    release('11.0.0-alpha'),
+    release('10.0.0-nightly.1'),
     { ...release('9.0.0'), draft: true },
     { ...release('8.0.0'), published_at: null },
     { ...release('7.0.0'), prerelease: true },

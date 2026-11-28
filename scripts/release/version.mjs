@@ -12,8 +12,9 @@ import {
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
+import { prereleaseStages, releaseStage } from './release-version.mjs';
 
-const stages = ['alpha', 'beta', 'rc', 'stable'];
+const stages = [...prereleaseStages, 'stable'];
 const files = ['package.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock'];
 const usage = `Usage: pnpm version:<command> [arguments] [--dry-run]
   start <patch|minor|major> [alpha|beta|rc|stable]  Start the next version (default: alpha.1)
@@ -24,22 +25,12 @@ const usage = `Usage: pnpm version:<command> [arguments] [--dry-run]
 Builds only check versions. These commands never create commits or tags.`;
 
 function parseVersion(value) {
-  const parsed = typeof value === 'string' ? semver.parse(value) : null;
-  if (
-    !parsed ||
-    parsed.version !== value ||
-    parsed.build.length ||
-    (parsed.prerelease.length &&
-      (parsed.prerelease.length !== 2 ||
-        !stages.slice(0, 3).includes(parsed.prerelease[0]) ||
-        !Number.isSafeInteger(parsed.prerelease[1]) ||
-        parsed.prerelease[1] < 1))
-  ) {
+  if (!releaseStage(value)) {
     throw new Error(
       `Invalid application version: ${JSON.stringify(value)}. Use X.Y.Z or X.Y.Z-(alpha|beta|rc).N with N >= 1; no build metadata.`,
     );
   }
-  return parsed;
+  return semver.parse(value);
 }
 
 function git(root, args) {
@@ -119,9 +110,10 @@ function assertNewer(root, current, next, { initializing = false } = {}) {
   const tags = git(root, ['tag', '--list']).split('\n');
   for (const tag of tags) {
     if (!tag.startsWith('v')) continue;
-    const published = semver.parse(tag.slice(1));
+    const version = tag.slice(1);
+    if (!releaseStage(version)) continue;
+    const published = semver.parse(version);
     if (
-      published &&
       published.major === candidate.major &&
       published.minor === candidate.minor &&
       semver.gte(published, candidate)

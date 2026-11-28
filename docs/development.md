@@ -71,14 +71,14 @@ pnpm exec vite build
 
 ### Rust 工作区检查
 
-完整 CI 检查定义在 [check.yml](../.github/workflows/check.yml)。在 Windows 本地运行前，请先确保已执行 `pnpm prepare:windows`：
+GitHub Actions 在 Ubuntu 运行 [Check](../.github/workflows/check.yml)，检查并测试整个 Rust 工作区。
 
 ```sh
-cargo check --locked --manifest-path src-tauri/Cargo.toml --workspace
-cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-config -p cleartier-updates
+cargo check --workspace --locked --manifest-path src-tauri/Cargo.toml
+cargo test --workspace --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-`cleartier-core` 的原生单元测试在 Windows 上依赖运行时 DLL，运行前需将 `src-tauri/resources/windows` 临时加入当前会话的 `PATH`：
+在 Windows 本地运行 `cleartier-core` 单元测试时，先执行 `pnpm prepare:windows`，再将运行时 DLL 所在目录加入当前会话的 `PATH`。
 
 ```powershell
 $env:PATH = "$PWD\src-tauri\resources\windows;$env:PATH"
@@ -87,13 +87,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-core --lib
 
 ## Windows 构建
 
-完成环境准备与 `pnpm prepare:windows` 后，可通过 `pnpm build:windows` 在本机执行完整的校验与打包：
+完成环境准备并运行 `pnpm prepare:windows` 后，使用 `pnpm build:windows` 在本机打包。
 
 ```powershell
 pnpm build:windows [exe|nsis|all]
 ```
 
-默认模式为 `all`。构建脚本会自动清理旧产物、校验资源哈希并执行格式检查与前后端单元测试，随后将产物输出至 `artifacts/windows-x64/`：
+默认模式为 `all`。构建脚本清理旧产物、校验资源哈希并打包，将产物写入 `artifacts/windows-x64/`。格式检查、类型检查和测试见[自动化检查](#自动化检查)。
 
 | 模式   | 产物                                                                                     | 是否需要签名密钥 |
 | ------ | ---------------------------------------------------------------------------------------- | ---------------- |
@@ -155,13 +155,15 @@ git push origin v0.2.0
 
 标签必须为 `v<version>` 且指向当前 `HEAD`。
 
+[发布标签规则集](https://github.com/oolongcha024/cleartier/rules/28302461)要求每个 `v*` 标签指向的提交都有来自 GitHub Actions 的 `check` 通过状态。若 Check 尚未通过，GitHub 会拒绝推送标签。等同一提交的 Check 通过后，再推送标签。
+
 ### 2. 自动构建、发布与更新索引
 
-推送 `v*` 标签后，[Build Windows 工作流](../.github/workflows/windows-build.yml)会按顺序执行三个阶段：
+推送 `v*` 标签会触发 [Release 工作流](../.github/workflows/release.yml)。
 
-1. **构建与校验**：在 Windows x64 上执行 `pnpm build:windows all`。
-2. **上传并发布 Release**：创建或复用同名草稿 Release，上传 `cleartier-windows-x64.zip`、`ClearTier_<version>_x64-setup.exe` 与 `latest.json`，核对远端 SHA-256 后正式发布（预发布版本自动标记为 Pre-release；若提前创建了草稿，将保留其标题与说明）。
-3. **部署静态更新索引**：自动调用 [Publish update index 工作流](../.github/workflows/update-index.yml)，从已发布且附件完整的 Release 重建 `updates/updates.json`（包含 `stable` 与 `preview` 渠道）并部署到 GitHub Pages。
+1. **构建与校验**。调用 [Build Windows](../.github/workflows/windows-build.yml) 构建完整的 Windows x64 安装包和免安装 ZIP，并上传本次构建产物。
+2. **上传并发布 Release**。创建或复用同名草稿，上传本次构建的 `cleartier-windows-x64.zip`、`ClearTier_<version>_x64-setup.exe` 与 `latest.json`，核对远端 SHA-256 后发布。预发布版本标记为 Pre-release。已有草稿的标题和说明会保留。
+3. **部署更新索引**。调用 [Publish update index](../.github/workflows/update-index.yml)，从已发布且附件完整的 Release 重建 `stable` 与 `preview` 更新索引，并部署到 GitHub Pages。
 
 ### 3. 单独重建更新索引
 

@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
-import { productionGuard } from '../scripts/production-guard.ts';
+import { productionGuard } from '../scripts/vite-production-guard.ts';
 
 const mockEntry = fileURLToPath(new URL('../dev/mock-updates.ts', import.meta.url));
 

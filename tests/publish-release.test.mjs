@@ -260,6 +260,12 @@ test('tag must equal the canonical version before publishing', async (t) => {
   assert.deepEqual(state.trace, []);
 });
 
+test('publishing rejects a noncanonical version even when the tag matches', async (t) => {
+  const { options, state } = await fixture(t, { version: '01.0.0' });
+  await assert.rejects(publishRelease(options), /Invalid application version/);
+  assert.deepEqual(state.trace, []);
+});
+
 test('upload failure leaves a draft; retry reuses the good asset and preserves custom notes', async (t) => {
   const { options, state } = await fixture(t);
   state.failUpload = 2;

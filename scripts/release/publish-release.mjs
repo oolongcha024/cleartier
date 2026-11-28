@@ -2,29 +2,28 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { releaseStage } from './release-version.mjs';
+import { windowsBuildInfo, windowsReleasePaths, windowsTarget } from './windows-artifacts.mjs';
 
 // build-info.json is internal build evidence, never a Release attachment.
 async function readPackages(root, directory, tag, commit, repository) {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  if (
-    typeof version !== 'string' ||
-    !/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.[1-9]\d*)?$/.test(version) ||
-    tag !== `v${version}`
-  )
-    throw new Error('Release tag must match package.json version.');
-  const info = JSON.parse(readFileSync(join(directory, 'build-info.json'), 'utf8'));
+  const stage = releaseStage(version);
+  if (!stage) throw new Error('Invalid application version in package.json.');
+  if (tag !== `v${version}`) throw new Error('Release tag must match package.json version.');
+  const info = JSON.parse(readFileSync(join(directory, windowsBuildInfo), 'utf8'));
   if (
     info.version !== version ||
     info.source?.commit !== commit ||
     info.source?.ref !== `refs/tags/${tag}` ||
     info.mode !== 'all' ||
-    info.target !== 'x86_64-pc-windows-msvc'
+    info.target !== windowsTarget
   ) {
     throw new Error('Build evidence must match this tag, commit and complete Windows x64 build.');
   }
   const entries = info.files;
-  const installerName = `ClearTier_${version}_x64-setup.exe`;
-  const expectedPaths = ['latest.json', 'cleartier-windows-x64.zip', `nsis/${installerName}`];
+  const paths = windowsReleasePaths(version);
+  const expectedPaths = Object.values(paths);
   if (
     !Array.isArray(entries) ||
     entries.length !== expectedPaths.length ||
@@ -47,9 +46,9 @@ async function readPackages(root, directory, tag, commit, repository) {
       throw new Error(`Package checksum mismatch: ${entry.path}`);
     files.push({ path, name: basename(path), size: stat.size, digest });
   }
-  const manifest = JSON.parse(readFileSync(join(directory, 'latest.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(directory, paths.updateManifest), 'utf8'));
   const update = manifest.platforms?.['windows-x86_64'];
-  const expectedUrl = `https://github.com/${repository}/releases/download/${tag}/${installerName}`;
+  const expectedUrl = `https://github.com/${repository}/releases/download/${tag}/${basename(paths.installer)}`;
   if (
     manifest.version !== version ||
     update?.url !== expectedUrl ||
@@ -58,7 +57,7 @@ async function readPackages(root, directory, tag, commit, repository) {
   ) {
     throw new Error('Update manifest must match the signed installer and application version.');
   }
-  return { files, prerelease: version.includes('-') };
+  return { files, prerelease: stage !== 'stable' };
 }
 
 export async function publishRelease({

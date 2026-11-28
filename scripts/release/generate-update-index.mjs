@@ -1,21 +1,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gt, parse, valid } from 'semver';
+import { gt } from 'semver';
+import { releaseStage } from './release-version.mjs';
+import { windowsReleasePaths } from './windows-artifacts.mjs';
 
 function selectChannels(releases, repository) {
   const index = { schemaVersion: 1, stable: null, preview: null };
   for (const release of releases) {
     if (release.draft || !release.published_at || !release.tag_name?.startsWith('v')) continue;
     const version = release.tag_name.slice(1);
-    const parsed = parse(version);
-    if (!parsed || valid(version) !== version || parsed.build.length) continue;
-    if (release.prerelease !== parsed.prerelease.length > 0) continue;
-    const required = [
-      'latest.json',
-      'cleartier-windows-x64.zip',
-      `ClearTier_${version}_x64-setup.exe`,
-    ];
+    const stage = releaseStage(version);
+    if (!stage || release.prerelease !== (stage !== 'stable')) continue;
+    const required = Object.values(windowsReleasePaths(version)).map((path) => basename(path));
     if (
       !Array.isArray(release.assets) ||
       !required.every(
@@ -36,7 +33,7 @@ function selectChannels(releases, repository) {
       notes: [...(typeof release.body === 'string' ? release.body : '')].slice(0, 16384).join(''),
     };
     if (!index.preview || gt(version, index.preview.version)) index.preview = candidate;
-    if (!parsed.prerelease.length && (!index.stable || gt(version, index.stable.version))) {
+    if (stage === 'stable' && (!index.stable || gt(version, index.stable.version))) {
       index.stable = candidate;
     }
   }

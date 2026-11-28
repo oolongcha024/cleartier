@@ -13,16 +13,19 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkProjectVersion } from '../release/version.mjs';
+import {
+  windowsBuildInfo,
+  windowsReleasePaths,
+  windowsTarget,
+} from '../release/windows-artifacts.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
-const target = 'x86_64-pc-windows-msvc';
 const output = join(root, 'artifacts/windows-x64');
 const checks = join(output, 'checks');
 const resources = join(root, 'src-tauri/resources/windows');
-const zipName = 'cleartier-windows-x64.zip';
 const usage =
   'Usage: pnpm build:windows [exe|nsis|all]\nNative Windows x64 build; exe exports a complete portable ZIP. Default: all.';
 
@@ -45,29 +48,27 @@ function checksum(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-function bundleResources(projectRoot) {
-  const config = JSON.parse(
-    readFileSync(join(projectRoot, 'src-tauri/tauri.windows.conf.json'), 'utf8'),
-  );
+function bundleResources() {
+  const config = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.windows.conf.json'), 'utf8'));
   return Object.entries(config.bundle.resources).map(([source, targetPath]) => [
-    resolve(projectRoot, 'src-tauri', source),
+    resolve(root, 'src-tauri', source),
     targetPath,
   ]);
 }
 
 // ZIP and NSIS share one resource whitelist, owned by the bundle configuration.
-export function stageProgram(executable, destination, projectRoot) {
+function stageProgram(executable, destination) {
   removeGeneratedPath(destination);
   mkdirSync(destination, { recursive: true });
   copyFileSync(executable, join(destination, 'cleartier.exe'));
-  for (const [source, targetPath] of bundleResources(projectRoot)) {
+  for (const [source, targetPath] of bundleResources()) {
     cpSync(source, join(destination, targetPath), { recursive: true });
   }
 }
 
 function verifyBundleResources() {
   const manifest = JSON.parse(readFileSync(join(resources, 'core-resources.json'), 'utf8'));
-  const bundled = bundleResources(root);
+  const bundled = bundleResources();
   for (const file of manifest.files) {
     const source = bundled.find(([, destination]) => destination === file.path)?.[0];
     if (!source) throw new Error(`Missing bundle resource: ${file.path}`);
@@ -91,12 +92,12 @@ function removeGeneratedPath(path) {
   }
 }
 
-function exportPortable(release) {
+function exportPortable(release, portable) {
   const work = mkdtempSync(join(checkedDirectory(output), '.portable-'));
   const stage = join(work, 'ClearTier');
-  const zip = join(work, zipName);
+  const zip = join(work, basename(portable));
   try {
-    stageProgram(join(release, 'cleartier.exe'), stage, root);
+    stageProgram(join(release, 'cleartier.exe'), stage);
     // Use the same PowerShell edition as prepare:windows for module loading.
     run(
       'pwsh.exe',
@@ -111,29 +112,29 @@ function exportPortable(release) {
       { ...process.env, CLEARTIER_ZIP_SOURCE: stage, CLEARTIER_ZIP_DESTINATION: zip },
     );
     renameSync(checkedDirectory(stage), join(checkedDirectory(output), 'exe'));
-    renameSync(zip, join(output, zipName));
+    renameSync(zip, join(output, portable));
   } finally {
     removeGeneratedPath(work);
   }
 }
 
-function exportOutputs(mode, release, version) {
+function exportOutputs(mode, release, version, paths) {
   const files = [];
   if (mode !== 'nsis') {
-    exportPortable(release);
-    files.push(zipName);
+    exportPortable(release, paths.portable);
+    files.push(paths.portable);
   }
   if (mode !== 'exe') {
     const directory = join(release, 'bundle/nsis');
     const installers = readdirSync(directory).filter((name) => name.endsWith('-setup.exe'));
-    const installer = `ClearTier_${version}_x64-setup.exe`;
+    const installer = basename(paths.installer);
     if (installers.length !== 1 || installers[0] !== installer)
       throw new Error(`Expected one new NSIS installer named ${installer}.`);
-    const destination = join(output, 'nsis');
+    const destination = join(output, dirname(paths.installer));
     mkdirSync(destination, { recursive: true });
     copyFileSync(join(directory, installer), join(destination, installer));
     copyFileSync(join(directory, `${installer}.sig`), join(destination, `${installer}.sig`));
-    files.push(`nsis/${installer}`);
+    files.push(paths.installer);
     run('cargo', [
       'run',
       '--locked',
@@ -147,13 +148,13 @@ function exportOutputs(mode, release, version) {
       join(root, 'src-tauri/tauri.conf.json'),
       join(destination, installer),
       version,
-      join(output, 'latest.json'),
+      join(output, paths.updateManifest),
     ]);
-    files.push('latest.json');
+    files.push(paths.updateManifest);
   }
   const manifest = {
     version,
-    target,
+    target: windowsTarget,
     mode,
     source: { commit: capture('git', ['rev-parse', 'HEAD']), ref: process.env.GITHUB_REF ?? null },
     files: files.map((path) => {
@@ -164,11 +165,11 @@ function exportOutputs(mode, release, version) {
       return { path, size: stat.size, sha256: checksum(file) };
     }),
   };
-  writeFileSync(join(output, 'build-info.json'), JSON.stringify(manifest, null, 2) + '\n');
+  writeFileSync(join(output, windowsBuildInfo), JSON.stringify(manifest, null, 2) + '\n');
   for (const file of manifest.files) console.log(`Exported ${file.path} (${file.size} bytes)`);
 }
 
-export function main(args = process.argv.slice(2).filter((arg) => arg !== '--')) {
+function main(args = process.argv.slice(2).filter((arg) => arg !== '--')) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log(usage);
     return;
@@ -186,6 +187,7 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
       : undefined,
   };
   const { version } = checkProjectVersion(root, versionOptions);
+  const paths = windowsReleasePaths(version);
   if (mode !== 'exe' && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
     throw new Error(
       'NSIS update signing requires TAURI_SIGNING_PRIVATE_KEY (key content or path). Configure the repository secret or local environment.',
@@ -197,48 +199,11 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
     removeGeneratedPath(join(checks, name));
   }
   // No stale successful package may be uploaded if a rebuild or check fails.
-  for (const name of ['build-info.json', zipName, 'latest.json'])
+  for (const name of [windowsBuildInfo, paths.portable, paths.updateManifest])
     rmSync(join(output, name), { force: true });
-  removeGeneratedPath(join(output, 'nsis'));
+  removeGeneratedPath(join(output, dirname(paths.installer)));
   removeGeneratedPath(join(output, 'exe'));
   verifyBundleResources();
-  run('pnpm', ['format:check']);
-  run('pnpm', ['test']);
-  run('cargo', [
-    'test',
-    '--locked',
-    '--manifest-path',
-    join(root, 'src-tauri/Cargo.toml'),
-    '-p',
-    'cleartier-config',
-  ]);
-  run('cargo', [
-    'test',
-    '--locked',
-    '--manifest-path',
-    join(root, 'src-tauri/Cargo.toml'),
-    '-p',
-    'cleartier-updates',
-  ]);
-  // Native test executables also link the upstream runtime DLLs. Scope their
-  // search path to this one command; the packaged application uses its own files.
-  const testEnvironment = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'),
-  );
-  testEnvironment.PATH = `${resources};${process.env.PATH ?? ''}`;
-  run(
-    'cargo',
-    [
-      'test',
-      '--locked',
-      '--manifest-path',
-      join(root, 'src-tauri/Cargo.toml'),
-      '-p',
-      'cleartier-core',
-      '--lib',
-    ],
-    testEnvironment,
-  );
   const metadata = JSON.parse(
     capture('cargo', [
       'metadata',
@@ -250,21 +215,21 @@ export function main(args = process.argv.slice(2).filter((arg) => arg !== '--'))
       join(root, 'src-tauri/Cargo.toml'),
     ]),
   );
-  const release = join(metadata.target_directory, target, 'release');
+  const release = join(metadata.target_directory, windowsTarget, 'release');
   if (mode !== 'exe') removeGeneratedPath(join(release, 'bundle/nsis'));
   run('pnpm', [
     'tauri',
     'build',
     '--ci',
     '--target',
-    target,
+    windowsTarget,
     ...(mode === 'exe' ? ['--no-bundle'] : ['--bundles', 'nsis']),
     '--',
     '--locked',
   ]);
   if (checkProjectVersion(root, versionOptions).version !== version)
     throw new Error('Application version changed during the build. Rebuild with a fixed version.');
-  exportOutputs(mode, release, version);
+  exportOutputs(mode, release, version, paths);
 }
 
 function runCli() {

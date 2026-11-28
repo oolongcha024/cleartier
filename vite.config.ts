@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { productionGuard } from './scripts/production-guard.ts';
+import { productionGuard } from './scripts/vite-production-guard.ts';
 import tauriConfig from './src-tauri/tauri.conf.json' with { type: 'json' };
 
 const devUrl = new URL(tauriConfig.build.devUrl);
