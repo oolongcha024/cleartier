@@ -50,10 +50,10 @@ pnpm dev
 | --------------------- | --------------------------------------------------- |
 | `pnpm preview`        | 在 `127.0.0.1:4174` 预览构建后的前端产物            |
 | `pnpm theme:generate` | 修改 `src/theme/palettes.ts` 后重新生成主题令牌     |
-| `pnpm icons:generate` | 修改应用图标或品牌配色后重新生成网页与桌面图标      |
+| `pnpm icons:generate` | 从 `public/app-icon.svg` 重新生成桌面图标           |
 | `pnpm tauri build`    | 使用基础配置直接调用 Tauri CLI 构建当前平台桌面应用 |
 
-主题与图标脚本生成的产物需要随代码一并提交。
+更换应用图标时，编辑 `public/app-icon.svg`，运行 `pnpm icons:generate`，再提交源 SVG 和桌面图标。主题脚本生成的产物也需要随代码提交。
 
 ## 自动化检查
 

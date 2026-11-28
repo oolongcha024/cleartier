@@ -2,7 +2,6 @@
 pnpm-lock.yaml
 **/Cargo.lock
 src/theme/tokens.css
-public/app-icon.svg
 src-tauri/icons/
 src-tauri/target/
 src-tauri/gen/

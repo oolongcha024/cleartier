@@ -44,9 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </a>
         <aside className="sidebar">
           <NavLink to="/" className="brand" aria-label={t('app.name')}>
-            <span className="brand-mark">
-              <span className="brand-logo" aria-hidden="true" />
-            </span>
+            <span className="brand-mark" aria-hidden="true" />
             <span className="brand-name">
               ClearTier<span className="brand-period">.</span>
             </span>

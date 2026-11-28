@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect x="32" y="32" width="960" height="960" rx="256" fill="#3f5f90" />
-  <g transform="translate(172 172) scale(10.625)" color="#ffffff">
-    <g fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M42 12H29C18 12 10 20 10 32s8 20 19 20h8" />
-    <path d="M29 24h25M43 24v19" />
-  </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" role="img">
+  <title>ClearTier</title>
+  <rect x="4" y="4" width="120" height="120" rx="32" fill="#3F5F90" />
+  <path d="M84 39C70 27 51 31 39 43s-12 31 0 43 32 13 46 1" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" />
+  <circle cx="84" cy="39" r="8" fill="#FFFFFF" />
+  <circle cx="85" cy="87" r="8" fill="#FFFFFF" />
+  <circle cx="96" cy="63" r="9.5" fill="#A8C8FF" />
 </svg>

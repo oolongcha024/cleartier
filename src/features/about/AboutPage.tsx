@@ -35,9 +35,7 @@ export function AboutPage() {
       </Link>
       <Card className="about-card">
         <div className="about-brand">
-          <span className="brand-mark">
-            <span className="brand-logo" aria-hidden="true" />
-          </span>
+          <span className="brand-mark" aria-hidden="true" />
           <h2>{t('app.name')}</h2>
           <Button
             variant="outlined"
