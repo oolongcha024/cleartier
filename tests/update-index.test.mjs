@@ -75,12 +75,16 @@ test('publisher and native reader share a channel contract and compare SemVer in
   assert.equal(requests[0].authorization, 'Bearer index-test-token');
 });
 
-test('an RC-only repository has an empty stable channel; stable promotion updates both channels', async (t) => {
-  const releases = [release('0.1.0-rc.1')];
+test('SemVer prereleases populate only preview until the stable version ships', async (t) => {
+  const releases = [release('0.1.0-beta.0')];
   const { options } = await fixture(t, [releases]);
   let index = await generateUpdateIndex(options);
   assert.equal(index.stable, null);
-  assert.equal(index.preview.version, '0.1.0-rc.1');
+  assert.equal(index.preview.version, '0.1.0-beta.0');
+  releases.push(release('0.1.0-preview.1'));
+  index = await generateUpdateIndex(options);
+  assert.equal(index.stable, null);
+  assert.equal(index.preview.version, '0.1.0-preview.1');
   releases.push(release('0.1.0'));
   index = await generateUpdateIndex(options);
   assert.equal(index.stable.version, '0.1.0');
@@ -89,10 +93,10 @@ test('an RC-only repository has an empty stable channel; stable promotion update
 
 test('drafts, unpublished, mismatched channels, noncanonical versions and incomplete packages are excluded', async (t) => {
   const invalid = [
-    release('13.0.0-rc.1.extra'),
-    release('12.0.0-beta.0'),
-    release('11.0.0-alpha'),
-    release('10.0.0-nightly.1'),
+    release('13.0.0-rc..1'),
+    release('12.0.0-beta.01'),
+    release('11.0.0-.alpha'),
+    release('10.0.0-'),
     { ...release('9.0.0'), draft: true },
     { ...release('8.0.0'), published_at: null },
     { ...release('7.0.0'), prerelease: true },

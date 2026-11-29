@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkProjectVersion } from '../release/version.mjs';
+import { releaseType } from '../release/release-version.mjs';
 import {
   windowsBuildInfo,
   windowsReleasePaths,
@@ -40,8 +40,29 @@ function run(command, args, env = process.env) {
     throw new Error(`${command} failed (exit ${result.status ?? 'unknown'}).`);
 }
 
-function capture(command, args) {
-  return execFileSync(command, args, { cwd: root, encoding: 'utf8' }).trim();
+function capture(command, args, cwd = root) {
+  return execFileSync(command, args, { cwd, encoding: 'utf8' }).trim();
+}
+
+export function readBuildVersion(cwd, releaseTag) {
+  const { version } = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
+  if (!releaseType(version)) throw new Error('Invalid application version in package.json.');
+  const config = JSON.parse(readFileSync(join(cwd, 'src-tauri/tauri.conf.json'), 'utf8'));
+  if (config.version !== '../package.json')
+    throw new Error('tauri.conf.json version must reference ../package.json.');
+  if (releaseTag) {
+    if (releaseTag !== `v${version}`)
+      throw new Error(`Release tag must be v${version}, received ${releaseTag}.`);
+    if (
+      capture('git', ['rev-parse', '--verify', `refs/tags/${releaseTag}^{commit}`], cwd) !==
+      capture('git', ['rev-parse', 'HEAD'], cwd)
+    ) {
+      throw new Error('Release tag must point to HEAD.');
+    }
+    if (capture('git', ['status', '--porcelain'], cwd))
+      throw new Error('Release builds require a clean worktree, including untracked files.');
+  }
+  return version;
 }
 
 function checksum(path) {
@@ -181,12 +202,10 @@ function main(args = process.argv.slice(2).filter((arg) => arg !== '--')) {
       'Native builds require Windows x64. Use the manual GitHub Actions Windows build from Linux.',
     );
   }
-  const versionOptions = {
-    releaseTag: process.env.GITHUB_REF?.startsWith('refs/tags/')
-      ? process.env.GITHUB_REF.slice(10)
-      : undefined,
-  };
-  const { version } = checkProjectVersion(root, versionOptions);
+  const releaseTag = process.env.GITHUB_REF?.startsWith('refs/tags/')
+    ? process.env.GITHUB_REF.slice(10)
+    : undefined;
+  const version = readBuildVersion(root, releaseTag);
   const paths = windowsReleasePaths(version);
   if (mode !== 'exe' && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
     throw new Error(
@@ -227,7 +246,7 @@ function main(args = process.argv.slice(2).filter((arg) => arg !== '--')) {
     '--',
     '--locked',
   ]);
-  if (checkProjectVersion(root, versionOptions).version !== version)
+  if (readBuildVersion(root, releaseTag) !== version)
     throw new Error('Application version changed during the build. Rebuild with a fixed version.');
   exportOutputs(mode, release, version, paths);
 }

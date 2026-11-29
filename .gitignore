@@ -5,6 +5,4 @@ dist/
 .cache/
 /.cargo/config.toml
 artifacts/
-.version.lock
-*.version-*.tmp
 .env*

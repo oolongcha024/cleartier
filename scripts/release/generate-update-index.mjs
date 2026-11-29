@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gt } from 'semver';
-import { releaseStage } from './release-version.mjs';
+import { releaseType } from './release-version.mjs';
 import { windowsReleasePaths } from './windows-artifacts.mjs';
 
 function selectChannels(releases, repository) {
@@ -10,8 +10,8 @@ function selectChannels(releases, repository) {
   for (const release of releases) {
     if (release.draft || !release.published_at || !release.tag_name?.startsWith('v')) continue;
     const version = release.tag_name.slice(1);
-    const stage = releaseStage(version);
-    if (!stage || release.prerelease !== (stage !== 'stable')) continue;
+    const type = releaseType(version);
+    if (!type || release.prerelease !== (type === 'prerelease')) continue;
     const required = Object.values(windowsReleasePaths(version)).map((path) => basename(path));
     if (
       !Array.isArray(release.assets) ||
@@ -33,7 +33,7 @@ function selectChannels(releases, repository) {
       notes: [...(typeof release.body === 'string' ? release.body : '')].slice(0, 16384).join(''),
     };
     if (!index.preview || gt(version, index.preview.version)) index.preview = candidate;
-    if (stage === 'stable' && (!index.stable || gt(version, index.stable.version))) {
+    if (type === 'stable' && (!index.stable || gt(version, index.stable.version))) {
       index.stable = candidate;
     }
   }

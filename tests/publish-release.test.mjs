@@ -182,7 +182,7 @@ async function fixture(t, { version = '0.1.0-rc.1', initial } = {}) {
   return { root, directory, options, state, manifest, saveManifest, assetFor, files };
 }
 
-for (const version of ['0.1.0-alpha.1', '0.1.0-beta.2', '0.1.0-rc.1', '0.1.0']) {
+for (const version of ['0.1.0-beta.0', '0.1.0-preview.1', '0.1.0-rc.1', '0.1.0']) {
   test(`${version}: create draft, upload ZIP, NSIS and signed manifest, verify, then publish`, async (t) => {
     const { options, state, files } = await fixture(t, { version });
     const result = await publishRelease(options);
@@ -260,11 +260,13 @@ test('tag must equal the canonical version before publishing', async (t) => {
   assert.deepEqual(state.trace, []);
 });
 
-test('publishing rejects a noncanonical version even when the tag matches', async (t) => {
-  const { options, state } = await fixture(t, { version: '01.0.0' });
-  await assert.rejects(publishRelease(options), /Invalid application version/);
-  assert.deepEqual(state.trace, []);
-});
+for (const version of ['01.0.0', '0.1.0+build.1']) {
+  test(`publishing rejects ${version} even when the tag matches`, async (t) => {
+    const { options, state } = await fixture(t, { version });
+    await assert.rejects(publishRelease(options), /Invalid application version/);
+    assert.deepEqual(state.trace, []);
+  });
+}
 
 test('upload failure leaves a draft; retry reuses the good asset and preserves custom notes', async (t) => {
   const { options, state } = await fixture(t);

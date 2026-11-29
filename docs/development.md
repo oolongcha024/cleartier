@@ -61,7 +61,6 @@ pnpm dev
 
 ```sh
 pnpm format:check
-pnpm version:check
 pnpm test
 pnpm typecheck
 pnpm exec vite build
@@ -122,38 +121,28 @@ gh workflow run windows-build.yml --ref main -f bundle=all
 
 ## 版本管理
 
-应用版本遵循 `X.Y.Z` 或 `X.Y.Z-(alpha|beta|rc).N`（`N >= 1`，不使用 `+build`）。版本号以 `package.json` 为单一来源，版本脚本会原子同步 `src-tauri/Cargo.toml` 与 `src-tauri/Cargo.lock`（`tauri.conf.json` 通过相对路径直接引用 `package.json`）。
+`package.json` 是应用版本的唯一来源，Tauri 从中读取版本。应用版本使用不带 `+build` 的 SemVer。`0.2.0` 是正式版，`0.2.0-beta.0` 和 `0.2.0-preview.1` 都是预发布版。构建对应的提交和产物哈希记录在 `build-info.json` 中。
 
-升版前先同步远端标签，确保新版本严格高于同一 `MAJOR.MINOR` 版本线的已发布标签：
+在干净的工作区升版。以 `0.2.0` 为例，可先预览目标版本，再执行升版。
 
 ```sh
-git fetch --tags
+pnpm version 0.2.0 --dry-run
+pnpm version 0.2.0
 ```
 
-| 命令                        | 用途                                                            |
-| --------------------------- | --------------------------------------------------------------- |
-| `pnpm version:start patch`  | 递增补丁号并从 `alpha.1` 开始；可选 `minor`／`major` 及目标阶段 |
-| `pnpm version:next`         | 递增当前预发布序号（如 `alpha.1` → `alpha.2`）                  |
-| `pnpm version:promote beta` | 推进预发布阶段，支持 `beta`、`rc` 或 `stable`                   |
-| `pnpm version:set 0.2.0`    | 显式设为严格更高的新版本                                        |
-| `pnpm version:check`        | 校验版本格式、Cargo 同步状态与标签一致性                        |
-
-- 所有写操作命令均支持 `--dry-run` 预览结果，且不会自动创建提交或标签。
-- 请勿在升版的同时运行构建。若脚本异常中断并残留 `.version.lock`，先确认没有并发进程，核对三个版本文件一致并删除锁文件后再执行 `pnpm version:check`。
+pnpm 提交 `package.json` 的版本改动，并创建 `v0.2.0` 标签。Rust 根包使用固定的内部版本 `0.0.0`。
 
 ## 发布
 
 ### 1. 推送版本标签
 
-确认自动化检查与实机验证均已通过，代码和版本号已提交并推送，且工作区保持干净。以 `0.2.0` 为例，在目标提交上创建附注标签、本地校验后再推送：
+先推送版本提交。确认该提交的自动化检查和实机验证都通过后，推送升版时创建的标签。以 `0.2.0` 为例。
 
 ```sh
-git tag -a v0.2.0 -m "ClearTier 0.2.0"
-pnpm version:check --release v0.2.0
 git push origin v0.2.0
 ```
 
-标签必须为 `v<version>` 且指向当前 `HEAD`。
+Windows 发布构建校验标签是否匹配 `package.json`，是否指向构建提交，以及工作区是否干净。
 
 [发布标签规则集](https://github.com/oolongcha024/cleartier/rules/28302461)要求每个 `v*` 标签指向的提交都有来自 GitHub Actions 的 `check` 通过状态。若 Check 尚未通过，GitHub 会拒绝推送标签。等同一提交的 Check 通过后，再推送标签。
 

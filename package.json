@@ -11,7 +11,7 @@
   "scripts": {
     "prepare:windows": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/windows/prepare.ps1",
     "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "web:dev": "pnpm version:check && vite",
+    "web:dev": "vite",
     "tauri": "tauri",
     "preview": "vite preview",
     "build:windows": "node scripts/windows/build-packages.mjs",
@@ -21,11 +21,6 @@
     "format:check": "prettier . --check && cargo fmt --manifest-path src-tauri/Cargo.toml --all --check",
     "theme:generate": "node scripts/generate-theme.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
-    "version:check": "node scripts/release/version.mjs check",
-    "version:start": "node scripts/release/version.mjs start",
-    "version:next": "node scripts/release/version.mjs next",
-    "version:promote": "node scripts/release/version.mjs promote",
-    "version:set": "node scripts/release/version.mjs set",
     "updates:generate": "node scripts/release/generate-update-index.mjs"
   },
   "dependencies": {

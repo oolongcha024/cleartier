@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { releaseStage } from './release-version.mjs';
+import { releaseType } from './release-version.mjs';
 import { windowsBuildInfo, windowsReleasePaths, windowsTarget } from './windows-artifacts.mjs';
 
 // build-info.json is internal build evidence, never a Release attachment.
 async function readPackages(root, directory, tag, commit, repository) {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const stage = releaseStage(version);
-  if (!stage) throw new Error('Invalid application version in package.json.');
+  const type = releaseType(version);
+  if (!type) throw new Error('Invalid application version in package.json.');
   if (tag !== `v${version}`) throw new Error('Release tag must match package.json version.');
   const info = JSON.parse(readFileSync(join(directory, windowsBuildInfo), 'utf8'));
   if (
@@ -57,7 +57,7 @@ async function readPackages(root, directory, tag, commit, repository) {
   ) {
     throw new Error('Update manifest must match the signed installer and application version.');
   }
-  return { files, prerelease: stage !== 'stable' };
+  return { files, prerelease: type === 'prerelease' };
 }
 
 export async function publishRelease({
