@@ -6,19 +6,22 @@
 
 ClearTier 当前优先在 **Windows x64** 上开发和打包，本机需要准备以下工具：
 
-- **Node.js 24+** 与 **pnpm**（仓库通过 `packageManager` 固定版本，见 [package.json](../package.json)）
+- **Node.js 与 pnpm**。Node.js 版本见 [.node-version](../.node-version)，pnpm 版本见 [package.json](../package.json) 的 `packageManager` 字段。
 - **PowerShell 7**（确保终端可直接执行 `pwsh`）
-- **Rust 1.95+（MSVC 工具链）**，包含 `x86_64-pc-windows-msvc` 目标与 `rustfmt`
+- **Rustup**。Rust 工具链版本和 `rustfmt` 由 [rust-toolchain.toml](../rust-toolchain.toml) 指定。Windows x64 使用 MSVC 工具链。
 - **Tauri Windows 依赖**：MSVC C++ 生成工具、Windows SDK 与 WebView2（详见 [Tauri 前置要求](https://v2.tauri.app/start/prerequisites/)）
 - **LLVM**（提供 `libclang.dll`）：可通过 `scoop install llvm` 安装，安装后重新打开终端；若未加入 `PATH`，将环境变量 `LIBCLANG_PATH` 指向 LLVM 的 `bin` 目录
 
 > 如果仅调试前端界面且不启动桌面壳，只需要 Node.js 与 pnpm。
+
+如果使用 fnm，在仓库根目录运行 `fnm use --install-if-missing` 安装并切换到指定的 Node.js 版本。要在进入仓库时自动切换，将 `fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression` 加入 PowerShell 配置文件。
 
 ## 启动桌面开发版
 
 首次在当前工作目录开发时，在仓库根目录安装依赖、准备 Windows 原生资源并启动开发版：
 
 ```powershell
+rustup toolchain install --no-self-update
 pnpm install --frozen-lockfile
 pnpm prepare:windows
 pnpm dev

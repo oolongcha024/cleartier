@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../internal/build-common.ps1"
 
 Assert-WindowsHost
-if ($Phase -ne 'Resources' -and $Mode -ne 'exe' -and -not $env:TAURI_SIGNING_PRIVATE_KEY) {
+if ($Phase -ne 'Resources' -and $Mode -ne 'exe' -and [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
     throw 'NSIS update signing requires TAURI_SIGNING_PRIVATE_KEY (key content or path). Configure the repository secret or local environment.'
 }
 if ($Phase -eq 'Signing') { return }
