@@ -83,6 +83,7 @@ async function fixture(t, { version = '0.1.0-rc.1', initial } = {}) {
       method: req.method,
       path: url.pathname,
       name: url.searchParams.get('name'),
+      contentType: req.headers['content-type'],
       json,
     });
     res.setHeader('Content-Type', 'application/json');
@@ -197,6 +198,10 @@ for (const version of ['0.1.0-beta.0', '0.1.0-preview.1', '0.1.0-rc.1', '0.1.0']
     assert.deepEqual(
       changes.slice(1, 4).map((event) => event.name),
       files.map((file) => file.path.split('/').at(-1)),
+    );
+    assert.deepEqual(
+      changes.slice(1, 4).map((event) => event.contentType),
+      ['application/zip', 'application/octet-stream', 'application/json'],
     );
     assert.equal(changes.at(-1).json.draft, false);
     assert.equal(changes.at(-1).json.prerelease, version.includes('-'));

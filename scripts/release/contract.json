@@ -1,0 +1,12 @@
+{
+  "windows": {
+    "target": "x86_64-pc-windows-msvc",
+    "artifactDirectory": "artifacts/windows-x64",
+    "buildInfo": "build-info.json",
+    "paths": {
+      "portable": "cleartier-windows-x64.zip",
+      "installer": "nsis/ClearTier_{version}_x64-setup.exe",
+      "updateManifest": "latest.json"
+    }
+  }
+}

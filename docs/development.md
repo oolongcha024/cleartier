@@ -92,7 +92,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml -p cleartier-core --lib
 pnpm build:windows [exe|nsis|all]
 ```
 
-默认模式为 `all`。构建脚本清理旧产物、校验资源哈希并打包，将产物写入 `artifacts/windows-x64/`。格式检查、类型检查和测试见[自动化检查](#自动化检查)。
+默认模式为 `all`。本地命令依次运行签名配置及资源预检、编译和打包。打包验证完成后，将产物写入 `artifacts/windows-x64/`。格式检查、类型检查和测试见[自动化检查](#自动化检查)。
 
 | 模式   | 产物                                                                                     | 是否需要签名密钥 |
 | ------ | ---------------------------------------------------------------------------------------- | ---------------- |
@@ -101,6 +101,15 @@ pnpm build:windows [exe|nsis|all]
 | `all`  | 同时生成 `exe` 与 `nsis` 的全部产物                                                      | 是               |
 
 所有模式都会同时生成构建清单 `artifacts/windows-x64/build-info.json`。
+
+需要分开编译和打包时，将编译脚本返回的 Cargo Release 目录传给打包脚本。以 `all` 模式为例。
+
+```powershell
+$releaseDirectory = & ./scripts/windows/steps/compile.ps1 all
+./scripts/windows/steps/package-artifacts.ps1 all -ReleaseDirectory $releaseDirectory
+```
+
+若编译已成功，重跑打包命令即可。使用原先的构建模式、提交和资源。打包 `nsis` 或 `all` 时，已编译的更新清单工具用公钥验证安装包。
 
 ### 更新签名密钥
 
@@ -142,7 +151,7 @@ pnpm 提交 `package.json` 的版本改动，并创建 `v0.2.0` 标签。Rust �
 git push origin v0.2.0
 ```
 
-Windows 发布构建校验标签是否匹配 `package.json`，是否指向构建提交，以及工作区是否干净。
+标签触发的发布构建在安装依赖前校验标签是否匹配 `package.json`、标签是否指向构建提交，以及工作区是否干净。
 
 [发布标签规则集](https://github.com/oolongcha024/cleartier/rules/28302461)要求每个 `v*` 标签指向的提交都有来自 GitHub Actions 的 `check` 通过状态。若 Check 尚未通过，GitHub 会拒绝推送标签。等同一提交的 Check 通过后，再推送标签。
 

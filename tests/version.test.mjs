@@ -1,92 +1,97 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readBuildVersion } from '../scripts/windows/build-packages.mjs';
+import { compareVersions, releaseType } from '../scripts/release/version.mjs';
 
-function git(root, ...args) {
-  return execFileSync(
-    'git',
-    [
-      '-c',
-      'commit.gpgsign=false',
-      '-c',
-      'tag.gpgsign=false',
-      '-c',
-      `core.hooksPath=${join(root, '.git/hooks')}`,
-      ...args,
-    ],
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  ).trim();
-}
-function commit(root) {
-  git(root, 'add', '.');
-  git(
-    root,
-    '-c',
-    'user.name=Version test',
-    '-c',
-    'user.email=version@example.invalid',
-    'commit',
-    '-qm',
-    'fixture',
-  );
-}
-function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'cleartier-version-'));
+test('canonical release versions exclude build metadata and unsafe numeric identifiers', () => {
+  assert.equal(releaseType('1.2.3'), 'stable');
+  assert.equal(releaseType('1.2.3-rc.1'), 'prerelease');
+  assert.equal(releaseType('9007199254740991.0.0'), 'stable');
+  for (const version of [
+    '1.2.3+build.4',
+    '01.2.3',
+    '1.2.3-rc.01',
+    '1.2.3-rc.9007199254740992',
+    '9007199254740992.0.0',
+    '1.2.3\n',
+  ]) {
+    assert.equal(releaseType(version), null, version);
+  }
+});
+
+test('release versions compare numeric and alphanumeric prerelease identifiers by SemVer', () => {
+  const ascending = [
+    '1.0.0-alpha',
+    '1.0.0-alpha.1',
+    '1.0.0-alpha.beta',
+    '1.0.0-beta',
+    '1.0.0-beta.2',
+    '1.0.0-beta.11',
+    '1.0.0-rc.1',
+    '1.0.0',
+    '1.0.1-alpha',
+  ];
+  for (const [leftIndex, left] of ascending.entries()) {
+    for (const [rightIndex, right] of ascending.entries()) {
+      assert.equal(compareVersions(left, right), Math.sign(leftIndex - rightIndex));
+    }
+  }
+});
+
+test('release source preflight accepts the checked-out tag and rejects mismatched or dirty source', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cleartier-release-source-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'src-tauri'));
-  setPackageVersion(root, '0.1.0');
-  writeFileSync(
-    join(root, 'src-tauri/tauri.conf.json'),
-    JSON.stringify({ version: '../package.json' }),
-  );
-  git(root, 'init', '-q', '-b', 'main');
-  commit(root);
-  return root;
-}
-
-function setPackageVersion(root, version) {
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'cleartier', version }));
-}
-
-test('Windows packaging reads the application version from package.json', (t) => {
-  const root = fixture(t);
-  writeFileSync(join(root, 'src-tauri/Cargo.toml'), '[package]\nversion = "0.0.0"\n');
-  for (const version of ['0.2.0-beta.0', '0.2.0-preview.1', '0.2.0']) {
-    setPackageVersion(root, version);
-    const before = git(root, 'status', '--porcelain');
-    assert.equal(readBuildVersion(root), version);
-    assert.equal(git(root, 'status', '--porcelain'), before);
+  const scripts = join(root, 'scripts', 'release');
+  const tauri = join(root, 'src-tauri');
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(tauri);
+  for (const file of ['version.mjs', 'verify-release-source.mjs']) {
+    copyFileSync(new URL('../scripts/release/' + file, import.meta.url), join(scripts, file));
   }
-});
+  writeFileSync(join(root, 'package.json'), '{"version":"1.2.3"}');
+  writeFileSync(join(tauri, 'tauri.conf.json'), '{"version":"../package.json"}');
+  writeFileSync(join(tauri, 'tauri.windows.conf.json'), '{}');
 
-test('Windows packaging rejects malformed versions and build metadata', (t) => {
-  const root = fixture(t);
-  for (const version of ['01.0.0', '0.1.0-beta.01', '0.1.0-rc..1', '0.1.0+build.2']) {
-    setPackageVersion(root, version);
-    assert.throws(() => readBuildVersion(root), /Invalid application version/);
-  }
-});
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        '-c',
+        'tag.gpgSign=false',
+        ...args,
+      ],
+      { cwd: root, encoding: 'utf8' },
+    ).trim();
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'fixture');
+  git('tag', '-am', 'release', 'v1.2.3');
+  const run = (ref = 'refs/tags/v1.2.3', sha = git('rev-parse', 'HEAD')) =>
+    spawnSync(process.execPath, [join(scripts, 'verify-release-source.mjs')], {
+      cwd: tmpdir(),
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_REF: ref, GITHUB_SHA: sha },
+    });
 
-test('Windows packaging requires Tauri to use the same version source', (t) => {
-  const root = fixture(t);
-  writeFileSync(join(root, 'src-tauri/tauri.conf.json'), '{"version":"0.1.0"}');
-  assert.throws(() => readBuildVersion(root), /tauri\.conf\.json version must reference/);
-});
-
-test('release packaging requires an exact tag at HEAD and a clean checkout', (t) => {
-  const root = fixture(t);
-  const initial = git(root, 'rev-parse', 'HEAD');
-  git(root, 'tag', 'v0.1.0');
-  assert.equal(readBuildVersion(root, 'v0.1.0'), '0.1.0');
-  assert.throws(() => readBuildVersion(root, 'v0.2.0'), /Release tag must be/);
-  writeFileSync(join(root, 'untracked.txt'), 'pending');
-  assert.throws(() => readBuildVersion(root, 'v0.1.0'), /clean worktree/);
-  commit(root);
-  assert.throws(() => readBuildVersion(root, 'v0.1.0'), /point to HEAD/);
-  git(root, 'checkout', '-q', initial);
-  assert.equal(readBuildVersion(root, 'v0.1.0'), '0.1.0');
+  const verified = run();
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.match(run('refs/tags/v9.9.9').stderr, /tag must match/i);
+  assert.match(run(undefined, 'a'.repeat(40)).stderr, /workflow commit/i);
+  git('commit', '--allow-empty', '-qm', 'after tag');
+  assert.match(run().stderr, /workflow commit/i);
+  git('tag', '-fam', 'release', 'v1.2.3');
+  writeFileSync(join(tauri, 'tauri.windows.conf.json'), '{"version":"1.2.3"}');
+  assert.match(run().stderr, /Tauri must read/i);
+  git('checkout', '--', 'src-tauri/tauri.windows.conf.json');
+  writeFileSync(join(root, 'untracked.txt'), 'dirty');
+  assert.match(run().stderr, /checkout must be clean/i);
 });

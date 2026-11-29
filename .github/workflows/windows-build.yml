@@ -44,6 +44,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.packages.outputs.artifact-id }}
     env:
+      BUILD_BUNDLE: ${{ inputs.bundle || 'all' }}
       CARGO_TERM_COLOR: always
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
     defaults:
@@ -60,6 +61,18 @@ jobs:
         uses: actions/setup-node@v7.1.0
         with:
           node-version: '24.21.0'
+      - name: Read Windows target from the release contract
+        id: contract
+        run: |
+          $contract = Get-Content -LiteralPath scripts/release/contract.json -Raw | ConvertFrom-Json
+          "target=$($contract.windows.target)" >> $env:GITHUB_OUTPUT
+      - name: Verify release source
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: node scripts/release/verify-release-source.mjs
+      - name: Check signing key configuration
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: ./scripts/windows/steps/verify-build-env.ps1 $env:BUILD_BUNDLE -Phase Signing
       - name: Set up pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
@@ -68,7 +81,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.96.0
         with:
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ steps.contract.outputs.target }}
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2.9.3
         with:
@@ -83,14 +96,27 @@ jobs:
           rustc --version
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
-      - name: Prepare Windows workspace
-        run: pnpm prepare:windows
-      - name: Build and verify Windows packages
+      - name: Set up Windows build tools
+        run: ./scripts/windows/steps/setup-toolchain.ps1
+      - name: Sync EasyTier Windows resources
+        run: ./scripts/windows/steps/sync-core-resources.ps1
+      - name: Verify Windows resources
+        run: ./scripts/windows/steps/verify-build-env.ps1 $env:BUILD_BUNDLE -Phase Resources
+      - name: Compile Windows app
+        id: compile
         env:
-          BUILD_BUNDLE: ${{ inputs.bundle || 'all' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm build:windows $env:BUILD_BUNDLE
+        run: |
+          $releaseDirectory = & ./scripts/windows/steps/compile.ps1 $env:BUILD_BUNDLE
+          "release-directory=$releaseDirectory" >> $env:GITHUB_OUTPUT
+      - name: Package artifacts and build evidence
+        id: package
+        env:
+          RELEASE_DIRECTORY: ${{ steps.compile.outputs.release-directory }}
+        run: |
+          $files = & ./scripts/windows/steps/package-artifacts.ps1 $env:BUILD_BUNDLE -ReleaseDirectory $env:RELEASE_DIRECTORY -PassThru
+          @('paths<<EOF') + $files + 'EOF' >> $env:GITHUB_OUTPUT
       - name: Upload verified packages
         id: packages
         uses: actions/upload-artifact@v7.0.2
@@ -100,8 +126,4 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           archive: true
-          path: |
-            artifacts/windows-x64/build-info.json
-            artifacts/windows-x64/cleartier-windows-x64.zip
-            artifacts/windows-x64/nsis/*-setup.exe
-            artifacts/windows-x64/latest.json
+          path: ${{ steps.package.outputs.paths }}

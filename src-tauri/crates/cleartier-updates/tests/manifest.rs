@@ -1,5 +1,32 @@
 use std::{fs, process::Command};
 
+#[test]
+fn updater_asset_names_match_the_release_contract() {
+    let contract: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../scripts/release/contract.json")).unwrap();
+    let paths = &contract["windows"]["paths"];
+    let candidate = cleartier_updates::Candidate {
+        version: "1.2.3-rc.4".into(),
+        notes: String::new(),
+    };
+    let installer = paths["installer"]
+        .as_str()
+        .unwrap()
+        .replace("{version}", &candidate.version);
+    assert_eq!(
+        candidate.installer_name(),
+        installer.rsplit('/').next().unwrap()
+    );
+    assert_eq!(
+        candidate.zip_url().rsplit('/').next(),
+        paths["portable"].as_str()
+    );
+    assert_eq!(
+        candidate.manifest_url().rsplit('/').next(),
+        paths["updateManifest"].as_str()
+    );
+}
+
 fn generate(corrupt: bool, version: &str, wrong_key: bool) -> bool {
     let directory = tempfile::tempdir().unwrap();
     let installer = directory

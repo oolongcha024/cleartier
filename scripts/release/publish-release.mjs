@@ -1,23 +1,26 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, readFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { releaseType } from './release-version.mjs';
-import { windowsBuildInfo, windowsReleasePaths, windowsTarget } from './windows-artifacts.mjs';
+import { windows, windowsReleasePaths } from './contract.mjs';
+import { requireReleaseVersion } from './version.mjs';
+
+const assetContentTypes = {
+  '.json': 'application/json',
+  '.zip': 'application/zip',
+};
 
 // build-info.json is internal build evidence, never a Release attachment.
 async function readPackages(root, directory, tag, commit, repository) {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const type = releaseType(version);
-  if (!type) throw new Error('Invalid application version in package.json.');
-  if (tag !== `v${version}`) throw new Error('Release tag must match package.json version.');
-  const info = JSON.parse(readFileSync(join(directory, windowsBuildInfo), 'utf8'));
+  const type = requireReleaseVersion(version, tag);
+  const info = JSON.parse(readFileSync(join(directory, windows.buildInfo), 'utf8'));
   if (
     info.version !== version ||
     info.source?.commit !== commit ||
     info.source?.ref !== `refs/tags/${tag}` ||
     info.mode !== 'all' ||
-    info.target !== windowsTarget
+    info.target !== windows.target
   ) {
     throw new Error('Build evidence must match this tag, commit and complete Windows x64 build.');
   }
@@ -97,9 +100,7 @@ export async function publishRelease({
       options.body = JSON.stringify(json);
     }
     if (file) {
-      headers['Content-Type'] = file.name.endsWith('.zip')
-        ? 'application/zip'
-        : 'application/octet-stream';
+      headers['Content-Type'] = assetContentTypes[extname(file.name)] ?? 'application/octet-stream';
       headers['Content-Length'] = String(file.size);
       options.body = createReadStream(file.path);
       options.duplex = 'half';

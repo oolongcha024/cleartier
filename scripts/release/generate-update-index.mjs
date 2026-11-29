@@ -1,9 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gt } from 'semver';
-import { releaseType } from './release-version.mjs';
-import { windowsReleasePaths } from './windows-artifacts.mjs';
+import { windowsReleasePaths } from './contract.mjs';
+import { compareVersions, releaseType } from './version.mjs';
 
 function selectChannels(releases, repository) {
   const index = { schemaVersion: 1, stable: null, preview: null };
@@ -32,8 +31,12 @@ function selectChannels(releases, repository) {
       version,
       notes: [...(typeof release.body === 'string' ? release.body : '')].slice(0, 16384).join(''),
     };
-    if (!index.preview || gt(version, index.preview.version)) index.preview = candidate;
-    if (type === 'stable' && (!index.stable || gt(version, index.stable.version))) {
+    if (!index.preview || compareVersions(version, index.preview.version) > 0)
+      index.preview = candidate;
+    if (
+      type === 'stable' &&
+      (!index.stable || compareVersions(version, index.stable.version) > 0)
+    ) {
       index.stable = candidate;
     }
   }

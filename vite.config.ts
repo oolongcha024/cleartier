@@ -1,9 +1,28 @@
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { productionGuard } from './scripts/vite-production-guard.ts';
 import tauriConfig from './src-tauri/tauri.conf.json' with { type: 'json' };
 
+const root = fileURLToPath(new URL('./', import.meta.url)).replaceAll('\\', '/');
 const devUrl = new URL(tauriConfig.build.devUrl);
+
+/** Fail production builds if any development module survives tree shaking. */
+export function productionGuard(): Plugin {
+  return {
+    name: 'cleartier-production-guard',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue;
+        for (const id of Object.keys(output.modules)) {
+          const normalized = id.replaceAll('\\', '/');
+          if (normalized.startsWith(`${root}dev/`) || normalized.startsWith(`${root}tests/`))
+            this.error(`Development module included in production: ${id}`);
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [react(), productionGuard()],
